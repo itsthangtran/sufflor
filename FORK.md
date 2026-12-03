@@ -23,6 +23,7 @@ Internal names are kept on purpose so merges stay mechanical: `YOGURT_*` env var
   - `app/test/macUuid.test.ts`: puts back the literal `so.yogurt.app`, which its pinned UUID is hashed from.
   - `app/test/osWords.test.ts`: compares against `[...MAC].sort()`, because the brand name changes where its key sorts.
   - `docs/building.md`: the clone folder `cd sufflor`.
+  - `app/scripts/windows-installer-check.py`: test folders `C:\SufflorTest`, `C:\SufflorModels`. The NSIS installer appends `\Sufflor` to a chosen folder whose path lacks the app name.
 - Excluded: `ios/`, `integrations/` except `integrations/mcp/tools.json` (generated from the app's MCP server, which a test compares), `patches/`, the lockfile, licenses, `THIRD_PARTY_NOTICES.md`, `Credits.html`, `catalog/licenses.json`, this file and the script itself.
 - New rule: add it with a case in `scripts/rebrand.test.mjs`, run `node --test scripts/rebrand.test.mjs`, then the script, then `pnpm -r test`.
 

@@ -12,8 +12,8 @@ from pywinauto import Desktop
 INSTALLER = Path(sys.argv[1]).resolve()
 SHOTS = Path(sys.argv[2]).resolve()
 SHOTS.mkdir(parents=True, exist_ok=True)
-APP_DIR = Path(r'C:\YogurtTest\app')
-MODELS = Path(r'C:\YogurtModels')
+APP_DIR = Path(r'C:\SufflorTest\app')
+MODELS = Path(r'C:\SufflorModels')
 PROFILE = Path(os.environ['APPDATA']) / 'Sufflor'
 DEFAULT_APP_DIR = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Sufflor'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
