@@ -18,7 +18,7 @@ On Linux, clone into a folder whose path has no spaces: Electron's sandbox can't
 
 ```sh
 git clone https://github.com/itsthangtran/sufflor.git
-cd yogurt
+cd sufflor
 pnpm install --frozen-lockfile
 pnpm -C app native   # builds the audio, system and transcription helpers (first time, and after they change)
 pnpm dev             # opens Sufflor from source

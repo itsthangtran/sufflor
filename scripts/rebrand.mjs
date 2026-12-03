@@ -35,6 +35,8 @@ export const FILE_RULES = {
     [/^(\s+)name: yogurt$/m, '$1name: sufflor'],
     [/^copyright: Copyright © 2026 Frigade$/m, 'copyright: Copyright © 2026 Frigade; Sufflor contributors'],
   ],
+  // the clone folder is named after the repo
+  'docs/building.md': [[/^cd yogurt$/m, 'cd sufflor']],
 }
 
 const EXCLUDE = [
