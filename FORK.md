@@ -38,7 +38,7 @@ git checkout --theirs <file>
 git checkout --ours <file>
 # always, even after a clean merge: auto-merged files bring new "Yogurt" lines too
 node scripts/rebrand.mjs
-git add -A && git commit --no-edit
+git add -A && git commit -m "Merge upstream/main"   # "nothing to commit" after a clean merge the script left alone is fine
 node scripts/rebrand.mjs --check && pnpm -r test
 ```
 
