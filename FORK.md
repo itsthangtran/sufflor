@@ -54,7 +54,8 @@ Drilled on 2026-12-03: the fork was recreated on `upstream/main~20` and merged w
 | `app/test/logo.test.ts` | Pins the new art (hashes, fit, lockup) |
 | `app/build/{icon,logo,wordmark}.svg`, `app/build/icon.png`, `app/build/icon.icns`, `app/build/icons/*.png` | App icon |
 | `app/resources/tray*.png`, `app/src/renderer/public/{favicon,favicon-dark,prompt-icon-dark}.png` | Tray and window icons |
-| `README.md`, `FORK.md`, `scripts/rebrand*.mjs` | Fork-only files |
+| `README.md` | Sufflor README. Keep **Models and credits**: the CC BY 4.0 model credits are a licence obligation, and `app/test/voicesPass.test.ts` checks the TitaNet line |
+| `FORK.md`, `scripts/rebrand*.mjs` | Fork-only files |
 
 Future Sufflor features belong in their own modules; every new hand edit to an upstream file gets a row here.
 

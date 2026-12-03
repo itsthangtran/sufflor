@@ -6,6 +6,10 @@ Today Sufflor is the private meeting notes app it was forked from, under a new n
 
 Sufflor is a fork of [Yogurt](https://github.com/FrigadeHQ/yogurt) by Frigade, used under the MIT License. <!-- rebrand:keep -->
 
+## Models and credits
+
+Transcription uses Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0) for the 25 languages it covers and Whisper for the rest, both through whisper.cpp; Whisper is large-v3-turbo or a smaller model depending on your computer. On supported Macs, Apple SpeechAnalyzer supplies live words while Parakeet or Whisper produces the saved transcript. After a meeting, the other side's speakers are told apart by voice with TitaNet Large (NVIDIA, CC BY 4.0) through sherpa-onnx and ONNX Runtime. Summaries and answers use a local open-weight model from the Gemma 4, gpt-oss or Qwen3 families, chosen for your hardware and run through llama.cpp. The app uses Electron and needs no account.
+
 ## Build from source
 
 There are no signed releases yet. See [docs/building.md](docs/building.md) for the toolchain and development builds.
