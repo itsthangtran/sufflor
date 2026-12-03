@@ -28,6 +28,13 @@ export const FILE_RULES = {
   'app/test/macUuid.test.ts': [[/io\.github\.itsthangtran\.sufflor(?!\.)/g, 'so.yogurt.app']],
   // the brand name changes where 'Sufflor needs a Mac…' sorts among the keys
   'app/test/osWords.test.ts': [[/\.toEqual\(MAC\)/g, '.toEqual([...MAC].sort())']],
+  // the release feed, the updater cache dir (from the package name) and the copyright
+  'app/electron-builder.yml': [
+    [/^(\s*)owner: FrigadeHQ$/m, '$1owner: itsthangtran'],
+    [/^(\s*)repo: yogurt$/m, '$1repo: sufflor'],
+    [/^(\s+)name: yogurt$/m, '$1name: sufflor'],
+    [/^copyright: Copyright © 2026 Frigade$/m, 'copyright: Copyright © 2026 Frigade; Sufflor contributors'],
+  ],
 }
 
 const EXCLUDE = [

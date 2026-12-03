@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { rebrandText } from './rebrand.mjs'
+import { rebrandFile, rebrandText } from './rebrand.mjs'
 
 test('about menu', () => {
   assert.equal(rebrandText("t('About Yogurt')"), "t('About Sufflor')")
@@ -40,4 +40,12 @@ test('bonjour and urls', () => {
   assert.equal(rebrandText('https://yogurt.so/x'), 'https://github.com/itsthangtran/sufflor/x')
   assert.equal(rebrandText('· yogurt.so'), '· github.com')
   assert.equal(rebrandText('href="https:\\/\\/yogurt\\.so" · yogurt\\.so'), 'href="https:\\/\\/github\\.com\\/itsthangtran\\/sufflor" · github\\.com')
+})
+
+test('electron-builder publish', () => {
+  const yml = 'copyright: Copyright © 2026 Frigade\npublish:\n  owner: FrigadeHQ\n  repo: yogurt\nextraMetadata:\n  name: yogurt'
+  const out = rebrandFile('app/electron-builder.yml', yml)
+  assert.equal(out, 'copyright: Copyright © 2026 Frigade; Sufflor contributors\npublish:\n  owner: itsthangtran\n  repo: sufflor\nextraMetadata:\n  name: sufflor')
+  assert.equal(rebrandFile('app/electron-builder.yml', out), out)
+  assert.equal(rebrandFile('other.yml', yml), yml)
 })
