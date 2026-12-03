@@ -1,8 +1,8 @@
-appId: so.yogurt.app
-productName: Yogurt
+appId: io.github.itsthangtran.sufflor
+productName: Sufflor
 copyright: Copyright © 2026 Frigade
 # GitHub Releases: every v* tag builds Mac, Windows and Linux (.github/workflows/release.yml).
-# Fixed file names, so releases/latest/download/Yogurt-mac-arm64.dmg (and the Windows and Linux ones) point at the newest.
+# Fixed file names, so releases/latest/download/Sufflor-mac-arm64.dmg (and the Windows and Linux ones) point at the newest.
 # Installed copies update from the same release (latest-mac.yml, latest.yml, latest-linux.yml; src/main/updates.ts).
 # The website links the .dmg and, on Windows and Linux, the -setup copies release.yml adds; latest*.yml keep these names.
 publish:
@@ -68,11 +68,11 @@ mac:
     - "!**/node_modules/node-llama-cpp/bins/{linux,win,mac-x64}*/**"
     # and only the Apple Silicon build of sherpa-onnx (telling speakers apart)
     - "!**/node_modules/sherpa-onnx-{linux,win,darwin-x64}*/**"
-  artifactName: Yogurt-mac-${arch}.${ext}
+  artifactName: Sufflor-mac-${arch}.${ext}
   target:
     - target: dmg
       arch: [arm64]
-    # what an installed Yogurt downloads to update itself (src/main/updates.ts)
+    # what an installed Sufflor downloads to update itself (src/main/updates.ts)
     - target: zip
       arch: [arm64]
   icon: build/icon.icns
@@ -87,19 +87,19 @@ mac:
   extendInfo:
     # a Dock app, with its menu bar icon too
     LSUIElement: false
-    NSMicrophoneUsageDescription: Yogurt records your voice in meetings so it can write the transcript and your notes. Nothing leaves your Mac.
-    NSAudioCaptureUsageDescription: Yogurt records the sound of your calls so it can write down what others say. Nothing leaves your Mac.
-    NSCalendarsFullAccessUsageDescription: Yogurt reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
-    NSCalendarsUsageDescription: Yogurt reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
-    NSAppleEventsUsageDescription: Yogurt checks the browser tab's name to tell when you're in a call, and pauses your music while it records.
+    NSMicrophoneUsageDescription: Sufflor records your voice in meetings so it can write the transcript and your notes. Nothing leaves your Mac.
+    NSAudioCaptureUsageDescription: Sufflor records the sound of your calls so it can write down what others say. Nothing leaves your Mac.
+    NSCalendarsFullAccessUsageDescription: Sufflor reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
+    NSCalendarsUsageDescription: Sufflor reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
+    NSAppleEventsUsageDescription: Sufflor checks the browser tab's name to tell when you're in a call, and pauses your music while it records.
     # macOS 15 and later ask before an app can be found on the local network (Bonjour), which the iPhone app needs
-    NSLocalNetworkUsageDescription: Yogurt lets your iPhone find this computer on your Wi-Fi so your notes can sync. Nothing goes through the internet.
+    NSLocalNetworkUsageDescription: Sufflor lets your iPhone find this computer on your Wi-Fi so your notes can sync. Nothing goes through the internet.
     NSBonjourServices:
-      - _yogurt._tcp
-    # Electron's own defaults ("This app needs access to..."): Yogurt never asks for these, so plain words instead
-    NSCameraUsageDescription: Yogurt doesn't use the camera.
-    NSBluetoothAlwaysUsageDescription: Yogurt doesn't use Bluetooth.
-    NSBluetoothPeripheralUsageDescription: Yogurt doesn't use Bluetooth.
+      - _sufflor._tcp
+    # Electron's own defaults ("This app needs access to..."): Sufflor never asks for these, so plain words instead
+    NSCameraUsageDescription: Sufflor doesn't use the camera.
+    NSBluetoothAlwaysUsageDescription: Sufflor doesn't use Bluetooth.
+    NSBluetoothPeripheralUsageDescription: Sufflor doesn't use Bluetooth.
   # signs with the Developer ID certificate in the keychain (or CSC_LINK on CI); notarized by scripts/release-mac.sh or CI
 # Windows and Linux: unsigned, built by .github/workflows/preview.yml (by hand, or for a release from release.yml).
 win:
@@ -116,7 +116,7 @@ win:
     - { from: resources/dict, to: dict }
     # the tray's colour icons (tray.ts; @2x next to them), a Mac uses its template tray.png
     - { from: resources, to: ., filter: ["tray-color*.png", "tray-recording*.png"] }
-  artifactName: Yogurt-windows-${arch}.${ext}
+  artifactName: Sufflor-windows-${arch}.${ext}
   # a release signs the DLLs and native modules too, not just the programs: with Windows Code Integrity on, an unsigned
   # whisper.dll or ggml.dll is blocked from loading and speech setup fails (#99)
   signExts: [".dll", ".node"]
@@ -125,7 +125,7 @@ win:
       arch: [x64]
   icon: build/icon.png
 nsis:
-  # an installer with pages (not one click): where Yogurt goes, then where its AI models go (build/installer.nsh), for a
+  # an installer with pages (not one click): where Sufflor goes, then where its AI models go (build/installer.nsh), for a
   # small C: drive. Still per user, no admin prompt; updates install silently as before. The include also carries on
   # when an update's old uninstaller fails (#126)
   oneClick: false
@@ -150,18 +150,18 @@ linux:
     - { from: resources/dict, to: dict }
     # the tray's colour icons (tray.ts; @2x next to them), a Mac uses its template tray.png
     - { from: resources, to: ., filter: ["tray-color*.png", "tray-recording*.png"] }
-  artifactName: Yogurt-linux-${arch}.${ext}
+  artifactName: Sufflor-linux-${arch}.${ext}
   target:
     - target: AppImage
       arch: [x64]
   # Electron's app_id/WM_CLASS is desktopName minus .desktop: the installed file must use the same name, and
-  # StartupWMClass follows it. Without this the .desktop says StartupWMClass=Yogurt but the window is "yogurt".
+  # StartupWMClass follows it. Without this the .desktop says StartupWMClass=Sufflor but the window is "yogurt".
   syncDesktopName: true
   # one PNG per hicolor size: KDE's icon lookup ignores 1024x1024, which hicolor's index.theme doesn't declare
   icon: build/icons
   category: Office
 dmg:
-  title: Yogurt
+  title: Sufflor
   # build/background.png (+ @2x), from build/dmg-background.svg
   background: build/background.png
   iconSize: 128

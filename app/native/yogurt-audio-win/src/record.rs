@@ -79,7 +79,7 @@ pub fn run(dir: &Path, o: Options) -> i32 {
                     }
                 }
             }
-            // Yogurt closed the pipe (quit or crashed): keep what we have
+            // Sufflor closed the pipe (quit or crashed): keep what we have
             let _ = tx.send(Ev::Eof);
         });
     }

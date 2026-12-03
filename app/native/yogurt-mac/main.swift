@@ -1,4 +1,4 @@
-// Yogurt's Mac helper: the calendars this Mac already has (iCloud, Google, Exchange… added in System Settings →
+// Sufflor's Mac helper: the calendars this Mac already has (iCloud, Google, Exchange… added in System Settings →
 // Internet Accounts) through EventKit, and which apps are using the microphone (Core Audio, macOS 14+).
 // Prints JSON; errors go to stderr with exit 1.
 //   yogurt-mac computer-name         → {"name":string}: the name in System Settings, or empty if unavailable
@@ -9,7 +9,7 @@
 //                                       app: the app the process sits inside, when that is another one
 //   yogurt-mac mic-watch             → the same as mic-apps, one JSON line at start and on each change, until stdin closes
 //                                       (stdin lines "recording" / "idle" set how often it reads again: 1.5 s / 3 s):
-//                                       one Core Audio client for Yogurt's whole life instead of one per reading (#143)
+//                                       one Core Audio client for Sufflor's whole life instead of one per reading (#143)
 //   yogurt-mac running-apps ID...    → the supplied bundle IDs currently present in NSRunningApplication
 //   yogurt-mac browser-title ID      → {"title":string|null}: the front tab's name in Chrome, Arc, Edge, Brave or Safari (only if running)
 //   yogurt-mac permissions           → {"mic":"authorized"|"denied"|"restricted"|"notDetermined","systemAudio":0|1|2,"calendar":…,
@@ -59,7 +59,7 @@ func status() -> String {
   }
 }
 
-func needAccess() { if status() != "granted" { fail("Yogurt doesn't have access to Calendar yet. Allow it in System Settings → Privacy & Security → Calendars.") } }
+func needAccess() { if status() != "granted" { fail("Sufflor doesn't have access to Calendar yet. Allow it in System Settings → Privacy & Security → Calendars.") } }
 
 // MARK: Core Audio
 
@@ -176,7 +176,7 @@ let players = ["com.apple.Music", "com.spotify.client"]
 func running(_ id: String) -> Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty }
 /**
  * One command to a player, only if it's still running right now (it may have quit since the last look, and
- * `tell` would start it again). The first time, the Mac asks the person to let Yogurt control it; a no reads as nothing.
+ * `tell` would start it again). The first time, the Mac asks the person to let Sufflor control it; a no reads as nothing.
  */
 func tell(_ id: String, _ what: String) -> String? {
   guard running(id) else { return nil }
@@ -193,7 +193,7 @@ func pausePlayers() -> [String] {
 func resumePlayers(_ ids: [String]) -> [String] {
   ids.filter { players.contains($0) && running($0) && !playing($0) }.filter { id in _ = tell(id, "play"); return true }
 }
-/** May Yogurt control this player? ask: show the Mac's question if it hasn't been answered. Never launches it. */
+/** May Sufflor control this player? ask: show the Mac's question if it hasn't been answered. Never launches it. */
 func automation(_ id: String, ask: Bool) -> String {
   var target = AEAddressDesc()
   let created = id.withCString { AECreateDesc(typeApplicationBundleID, $0, strlen($0), &target) }
@@ -230,8 +230,8 @@ func browserTitle(_ id: String) -> String? {
 
 /**
  * Who is in a call and who is talking, as the call app shows it: its meeting windows copied out of the accessibility
- * tree, read-only (nothing is clicked or changed in the app). Only the call app Yogurt was told about, the frontmost
- * one first. Yogurt reads the tree (src/main/callNames/parse.ts). Chromium and Electron build a page's tree only when
+ * tree, read-only (nothing is clicked or changed in the app). Only the call app Sufflor was told about, the frontmost
+ * one first. Sufflor reads the tree (src/main/callNames/parse.ts). Chromium and Electron build a page's tree only when
  * an assistive app asks, so they are asked the way screen readers do (AXManualAccessibility): see askTree.
  */
 let axKeys = [kAXRoleAttribute, kAXSubroleAttribute, kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute, kAXIdentifierAttribute, "AXDOMClassList", kAXChildrenAttribute, kAXSizeAttribute, "AXDOMIdentifier"] as [String]
@@ -486,7 +486,7 @@ func callWindowOutOfSight(_ app: AXUIElement, _ pid: pid_t) -> Bool {
 }
 
 func watchCalls(every: Int, ids: [String], pids: [pid_t] = []) {
-  // Yogurt closes stdin to stop the watch (and a crashed Yogurt closes it too)
+  // Sufflor closes stdin to stop the watch (and a crashed Sufflor closes it too)
   DispatchQueue.global().async { _ = FileHandle.standardInput.readDataToEndOfFile(); DispatchQueue.main.sync { resetTrees() }; exit(0) }
   let line = { (v: [String: Any]) in
     guard let d = try? JSONSerialization.data(withJSONObject: v) else { return }
@@ -544,7 +544,7 @@ func watchCalls(every: Int, ids: [String], pids: [pid_t] = []) {
       } else {
         // which windows were looked at and how, so a log can say why a call was missed (#111)
         var o: [String: Any] = ["t": t, "error": running.isEmpty ? "not-running" : lastControlLook.isEmpty ? "no-call-window" : "no-call-window (\(lastControlLook))"]
-        // the call window is still there, out of accessibility's sight: Yogurt must not take that for the call ending
+        // the call window is still there, out of accessibility's sight: Sufflor must not take that for the call ending
         if running.contains(where: { callWindowOutOfSight(AXUIElementCreateApplication($0.processIdentifier), $0.processIdentifier) }) { o["hidden"] = true }
         if let (id, app, pid) = teams {
           misses += 1
@@ -567,7 +567,7 @@ func watchCalls(every: Int, ids: [String], pids: [pid_t] = []) {
 /// Core Audio client with privacy checks in coreaudiod, and after about an hour of that powerd refused every power
 /// assertion and the displays never woke (#143).
 func watchMic() {
-  // Yogurt writes "recording" or "idle" to stdin when that changes, and closes it to stop the watch (a crashed Yogurt
+  // Sufflor writes "recording" or "idle" to stdin when that changes, and closes it to stop the watch (a crashed Sufflor
   // closes it too)
   var every = 3.0
   DispatchQueue.global().async {
@@ -608,8 +608,8 @@ func watchMic() {
   AudioObjectAddPropertyListenerBlock(sys, &listAddr, .main, listChanged)
   follow()
   emit()
-  // in case a change is never told: read again as often as Yogurt used to ask (3 s, 1.5 s while recording) inside
-  // this one client, so detection is never slower than before; and end if Yogurt is gone without closing stdin
+  // in case a change is never told: read again as often as Sufflor used to ask (3 s, 1.5 s while recording) inside
+  // this one client, so detection is never slower than before; and end if Sufflor is gone without closing stdin
   var again: (() -> Void)!
   again = {
     if getppid() != parent { exit(0) }
@@ -664,7 +664,7 @@ case "events":
     if let l = e.location, !l.isEmpty { o["location"] = l }
     if let n = e.notes, !n.isEmpty { o["notes"] = String(n.prefix(2000)) }
     if let u = e.url { o["url"] = u.absoluteString }
-    // the person using this Mac, apart: their address says which company they are with (Yogurt spells it right)
+    // the person using this Mac, apart: their address says which company they are with (Sufflor spells it right)
     if let me = e.attendees?.first(where: { $0.isCurrentUser }) {
       if me.url.absoluteString.hasPrefix("mailto:") { o["me"] = String(me.url.absoluteString.dropFirst(7)) }
       if me.participantStatus == .declined { o["declined"] = true }

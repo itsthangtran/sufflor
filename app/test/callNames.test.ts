@@ -584,12 +584,12 @@ describe('hookCallNames', () => {
     expect(summary).toContain('0 marked the other side talking')
   })
 
-  it('the app marking only the person using Yogurt does not count as marking the other side', async () => {
+  it('the app marking only the person using Sufflor does not count as marking the other side', async () => {
     const s = setup()
     s.start()
     s.audio(0, 1_000_100)
     s.store.addSegments([{ meetingId: s.m.id, track: 'them', startMs: 1000, endMs: 3000, text: 'hello', speaker: null }])
-    // Zoom marks Alex (the person using Yogurt, from myNames) as the active speaker and nobody else: whoAt drops
+    // Zoom marks Alex (the person using Sufflor, from myNames) as the active speaker and nobody else: whoAt drops
     // that mark, so counting it would say the app named a speaker when nothing it said could have named one
     for (let t = 1_000_000; t < 1_005_000; t += 500) s.emit(zoomLine(t, ['Alex Morgan', 'Dana Smith', 'Ann Lee'], 'Alex Morgan', 'Alex Morgan'))
     s.stop(); s.transcribed()

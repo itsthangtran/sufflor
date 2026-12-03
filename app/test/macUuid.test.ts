@@ -60,7 +60,7 @@ it.each(['thin arm64', 'fat', 'fat64'])('rewrites only LC_UUID bytes in a %s fix
   expect(original).toEqual(before)
   expect(rewriteUuids(original, id)).toEqual(rewritten)
   expect(rewriteUuids(rewritten, id)).toEqual(rewritten)
-  expect(rewriteUuids(original, 'so.yogurt.test')).not.toEqual(rewritten)
+  expect(rewriteUuids(original, 'io.github.itsthangtran.sufflor.test')).not.toEqual(rewritten)
   for (const { offset } of commands) {
     expect(rewritten[offset + 6] >>> 4).toBe(5)
     expect(rewritten[offset + 8] & 0xc0).toBe(0x80)
@@ -81,7 +81,7 @@ it('rejects stock, framework, wrong-app and duplicated architecture UUIDs', () =
   const own = rewriteUuids(thin(), id)
   const uuid = own.subarray(56, 72).toString('hex')
   expect(() => checkUuids(own, id, new Set([uuid]))).toThrow(/stock/)
-  expect(() => checkUuids(own, 'so.yogurt.test', new Set())).toThrow(/does not match/)
+  expect(() => checkUuids(own, 'io.github.itsthangtran.sufflor.test', new Set())).toThrow(/does not match/)
   const repeated = fat()
   repeated.writeUInt32BE(arm64, 8)
   repeated.writeUInt32LE(arm64, 256 + 4)
@@ -172,5 +172,5 @@ it('keeps the Linux launcher hook, and on Windows adds the notes engine\'s runti
 
 it('checks packaged UUIDs in both local and CI release paths', () => {
   expect(readFileSync(join(__dirname, '../scripts/release-mac.sh'), 'utf8')).toContain('node scripts/mac-uuid.cjs "$APP"')
-  expect(readFileSync(join(__dirname, '../../.github/workflows/release.yml'), 'utf8')).toContain('node app/scripts/mac-uuid.cjs app/dist/mac-arm64/Yogurt.app')
+  expect(readFileSync(join(__dirname, '../../.github/workflows/release.yml'), 'utf8')).toContain('node app/scripts/mac-uuid.cjs app/dist/mac-arm64/Sufflor.app')
 })
