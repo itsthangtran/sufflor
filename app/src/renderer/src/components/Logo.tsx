@@ -10,12 +10,12 @@ export function Logo({ size = 28, className = 'text-accent' }: { size?: number; 
   )
 }
 
-/** The mark with the name next to it, as on the website. Sized by its height. */
+/** The mark with the name next to it. Sized by its height. */
 export function Wordmark({ height = 32 }: { height?: number }) {
   return (
-    <svg data-testid="wordmark" role="img" aria-label="Sufflor" height={height} width={height * 786.465752994 / 177.905} viewBox="0 0 786.465752994 177.905" fillRule="evenodd" className="shrink-0">
-      <path fill="var(--accent)" transform="translate(-24.470906765 -0.0254777349527) scale(0.470594360865)" d={MARK} />
-      <path className="fill-[#1C1C1E] dark:fill-[#F2F2F3]" transform="translate(209.465752994 0.905) scale(1)" d={WORD} />
+    <svg data-testid="wordmark" role="img" aria-label="Sufflor" height={height} width={height * 703.418195477 / 123.594} viewBox="0 0 703.418195477 123.594" fillRule="evenodd" className="shrink-0">
+      <path fill="var(--accent)" transform="translate(-18.823774435 -11.615519548) scale(0.470594360865)" d={MARK} />
+      <path className="fill-[#1C1C1E] dark:fill-[#F2F2F3]" transform="translate(174.590195477 0) scale(1)" d={WORD} />
     </svg>
   )
 }
