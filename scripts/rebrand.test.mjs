@@ -40,6 +40,7 @@ test('bonjour and urls', () => {
   assert.equal(rebrandText('https://yogurt.so/x'), 'https://github.com/itsthangtran/sufflor/x')
   assert.equal(rebrandText('· yogurt.so'), '· github.com')
   assert.equal(rebrandText('href="https:\\/\\/yogurt\\.so" · yogurt\\.so'), 'href="https:\\/\\/github\\.com\\/itsthangtran\\/sufflor" · github\\.com')
+  assert.equal(rebrandText('FrigadeHQ/yogurt'), 'itsthangtran/sufflor')
 })
 
 test('electron-builder publish', () => {
