@@ -33,13 +33,18 @@ git fetch upstream
 git switch -c merge-upstream-$(date +%Y%m%d)
 git merge upstream/main
 # a conflict in a file only the script touches:
-git checkout --theirs <file> && node scripts/rebrand.mjs
+git checkout --theirs <file>
 # a conflict in binary art (png/icns):
 git checkout --ours <file>
+# always, even after a clean merge: auto-merged files bring new "Yogurt" lines too
+node scripts/rebrand.mjs
+git add -A && git commit --no-edit
 node scripts/rebrand.mjs --check && pnpm -r test
 ```
 
 A conflict in a Seams file needs a hand merge. When upstream changes the logo tests or art, keep ours.
+
+Drilled on 2026-12-03: the fork was recreated on `upstream/main~20` and merged with `upstream/main` using these steps. That produced 2 conflicts (`advertise.ts`, `ogg_opus.rs`), both resolved with `--theirs`, and the script rewrote 6 auto-merged files. The result was identical to `main`.
 
 ## Seams
 
