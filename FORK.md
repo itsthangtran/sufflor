@@ -51,6 +51,7 @@ Drilled on 2026-12-03: the fork was recreated on `upstream/main~20` and merged w
 
 | File | Why it differs from upstream |
 |---|---|
+| `AGENTS.md`, `CLAUDE.md`, `docs/fork/`, `docs/decisions/` | Fork-only agent context and docs. Upstream ignores `AGENTS.md` and `CLAUDE.md`, so they are added with `git add -f`. The script skips these paths, and a `FILE_RULES` entry exempts them in `app/test/noPlanDocs.test.ts`; another entry removes `docs/README.md`'s release and signing claims |
 | `app/src/shared/logo.ts`, `app/src/renderer/src/components/Logo.tsx` | Sufflor mark and Inter Bold wordmark, lockup geometry |
 | `app/test/logo.test.ts` | Pins the new art (hashes, fit, lockup) |
 | `app/build/{icon,logo,wordmark}.svg`, `app/build/icon.png`, `app/build/icon.icns`, `app/build/icons/*.png` | App icon |
