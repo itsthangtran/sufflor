@@ -39,12 +39,24 @@ export const FILE_RULES = {
   'docs/building.md': [[/^cd yogurt$/m, 'cd sufflor']],
   // NSIS appends \Sufflor to a chosen install folder whose path lacks the app name
   'app/scripts/windows-installer-check.py': [[/Yogurt(Test|Models)\b/g, 'Sufflor$1']],
+  // the fork tracks its agent context files, which upstream keeps out of the repo
+  'app/test/noPlanDocs.test.ts': [[/\.split\('\\n'\)\.filter\(Boolean\)/, ".split('\\n').filter((p) => p && !/^(app\\/native\\/sufflor-broker\\/)?(AGENTS|CLAUDE)\\.md$/.test(p))"]],
+  // the fork has no releases, and Frigade does not sign its builds
+  'docs/README.md': [
+    [/^Download Sufflor from \[GitHub Releases\]\(https:\/\/github\.com\/itsthangtran\/sufflor\/releases\/latest\)\./m, 'There are no Sufflor releases yet: build it with [Build and run locally](building.md), and the steps below apply to the app you build.'],
+    [/ It's signed by Frigade Inc\./, ''],
+  ],
 }
+
+// claims that are false for the fork: if upstream rewords them past FILE_RULES, the script fails instead of passing silently
+const FALSE_CLAIMS = { 'docs/README.md': /Frigade Inc|releases\/latest/ }
 
 const EXCLUDE = [
   // tools.json is generated from the app's MCP server, which is rebranded
   /^ios\//, /^integrations\/(?!mcp\/tools\.json$)/, /^patches\//, /^pnpm-lock\.yaml$/, /(^|\/)LICENSE$/, /^THIRD_PARTY_NOTICES\.md$/,
   /^app\/resources\/about\/Credits\.html$/, /^catalog\/licenses\.json$/, /^FORK\.md$/, /^scripts\/rebrand(\.test)?\.mjs$/,
+  // fork docs name Yogurt on purpose: it is the upstream
+  /^(app\/native\/sufflor-broker\/)?(AGENTS|CLAUDE)\.md$/, /^docs\/(fork|decisions)\//,
 ]
 
 const apply = (rules, text) => rules.reduce((s, [re, to]) => s.replace(re, to), text)
@@ -80,7 +92,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     changed.push(path)
     if (mode !== '--check') writeFileSync(full, next)
   }
+  const claims = Object.entries(FALSE_CLAIMS).filter(([path, re]) => re.test(readFileSync(join(root, path), 'utf8'))).map(([path]) => path)
+  if (claims.length) console.log(`false fork claims left, extend FILE_RULES:\n${claims.join('\n')}`)
   if (mode === '--check') {
-    if (changed.length) { console.log(changed.join('\n')); process.exit(1) }
-  } else console.log(`changed ${changed.length} files`)
+    if (changed.length) console.log(changed.join('\n'))
+    if (changed.length || claims.length) process.exit(1)
+  } else {
+    console.log(`changed ${changed.length} files`)
+    if (claims.length) process.exit(1)
+  }
 }

@@ -50,3 +50,18 @@ test('electron-builder publish', () => {
   assert.equal(rebrandFile('app/electron-builder.yml', out), out)
   assert.equal(rebrandFile('other.yml', yml), yml)
 })
+
+test('fork context files pass the plan docs check', () => {
+  const line = "const tracked = execFileSync('git', ['ls-files'], { cwd: `${__dirname}/../..`, encoding: 'utf8' }).split('\\n').filter(Boolean)"
+  const out = rebrandFile('app/test/noPlanDocs.test.ts', line)
+  const filter = eval(out.match(/\.filter\((\(p\) => .*\))\)$/)[1])
+  assert.deepEqual(['AGENTS.md', 'CLAUDE.md', 'app/native/sufflor-broker/AGENTS.md', 'app/CLAUDE.md', 'plans/x.md', ''].filter(filter), ['app/CLAUDE.md', 'plans/x.md'])
+  assert.equal(rebrandFile('app/test/noPlanDocs.test.ts', out), out)
+})
+
+test('help page drops release and signing claims', () => {
+  const md = "Download Yogurt from [GitHub Releases](https://github.com/FrigadeHQ/yogurt/releases/latest). Every computer needs at least 8 GB of memory.\n- **Windows:** Run the `.exe` installer. It's signed by Frigade Inc."
+  const out = rebrandFile('docs/README.md', md)
+  assert.equal(out, "There are no Sufflor releases yet: build it with [Build and run locally](building.md), and the steps below apply to the app you build. Every computer needs at least 8 GB of memory.\n- **Windows:** Run the `.exe` installer.")
+  assert.equal(rebrandFile('docs/README.md', out), out)
+})
