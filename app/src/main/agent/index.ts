@@ -21,7 +21,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   const deny: string[] = [] // grows when omp offers unknown tools; kept for the app's lifetime
   const start = (repos: string[]) => {
     const b = ompBin()
-    if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in the agent panel.')
+    if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in the Agent tab.')
     return openReadonly({ bin: b, repos, overlayFile: overlayPath(d.userData), promptFile: writePromptFile(d.userData), model: readState(d.userData).model ?? DEFAULT_MODEL, allow: readAllow(d.userData), deny, onLog: (l) => console.info('OMP', l) })
   }
   const open = async (project: Project) => {
