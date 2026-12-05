@@ -46,7 +46,8 @@ import { FolderChip, FolderPicker, type FolderSuggestion } from '../components/F
 import { FolderName } from '../components/FolderDialogs'
 import { Swap } from '../components/Swap'
 import { StopIcon } from '../components/StopIcon'
-import { AgentPanel } from '../agent/AgentPanel'
+import { AgentTab } from '../agent/AgentTab'
+import { AgentTabLabel, useAgentTab } from '../agent/useAgentTab'
 
 const RECORDING_CONTROL_TREATMENT: 'neutral-icons' | 'accent-icons' | 'word' = 'neutral-icons'
 
@@ -62,7 +63,8 @@ function useAutosave(id: string, side: NoteSide, text: string, saved?: NoteSaveR
   return { change: (md: string) => saver.change(md), flush: () => saver.flush(), status: saver.status, reason: saver.reason }
 }
 
-const readingViews = new Map<string, { primary: 'transcript' | 'notes'; view: 'mine' | 'enhanced' }>()
+const readingViews = new Map<string, { primary: 'transcript' | 'notes' | 'agent'; view: 'mine' | 'enhanced' }>()
+const agentOpened = new Set<string>() // notes whose Agent tab already opened by itself; Note remounts, so not a ref
 
 /** A meeting keeps its reading tab when revisited; an explicit source or recording action can still switch it. */
 export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResumeRequested }: {
@@ -127,11 +129,14 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   /** the person picked a side themselves: it is never switched for them after that */
   const picked = useRef(readingViews.has(id))
   const typing = useRef(false)
-  const [primaryState, setPrimary] = useState<'transcript' | 'notes'>(() => readingViews.get(id)?.primary ?? 'notes')
+  const [primaryState, setPrimary] = useState<'transcript' | 'notes' | 'agent'>(() => readingViews.get(id)?.primary ?? 'notes')
+  const agentTab = useAgentTab(id, primaryState === 'agent', m?.state === 'recording')
   // If recording removes the selected Summary tab, show Transcript in that same render.
-  const primary = instantSummary ? 'notes' : view === 'enhanced' && !hasEnhanced ? 'transcript' : primaryState
+  // Agent is its own tab: the Summary/Transcript fallbacks apply only to the notes tabs; a hidden Agent tab falls back to notes.
+  const primary = instantSummary ? 'notes' : primaryState === 'agent' ? (agentTab.available ? 'agent' : 'notes') : view === 'enhanced' && !hasEnhanced ? 'transcript' : primaryState
   const readingScroll = useScrollMemory<HTMLElement>(`note/${id}/${view}`, !!m && !!notes && primary === 'notes')
-  useEffect(() => { if (m && notes) readingViews.set(id, { primary, view }) }, [id, m, notes, primary, view])
+  // the Agent tab's availability loads after mount; save the pick, not the notes fallback shown meanwhile
+  useEffect(() => { if (m && notes) readingViews.set(id, { primary: primaryState === 'agent' ? 'agent' : primary, view }) }, [id, m, notes, primary, primaryState, view])
   const [transcriptVisited, setTranscriptVisited] = useState(primary === 'transcript')
   useEffect(() => { if (primary === 'transcript') setTranscriptVisited(true) }, [primary])
   const [tabPointer, setTabPointer] = useState(false)
@@ -143,6 +148,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   const transcriptButton = useRef<HTMLButtonElement>(null)
   const notesButton = useRef<HTMLButtonElement>(null)
   const summaryButton = useRef<HTMLButtonElement>(null)
+  const agentButton = useRef<HTMLButtonElement>(null)
   const [rewriteOpen, setRewriteOpen] = useState(false)
   const [editedHere, setEditedHere] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -253,7 +259,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     const tabs = primaryTabs.current
     if (!tabs) return
     const position = () => {
-      const active = (primary === 'transcript' ? transcriptButton : view === 'enhanced' && summaryButton.current ? summaryButton : notesButton).current
+      const active = (primary === 'agent' ? agentButton : primary === 'transcript' ? transcriptButton : view === 'enhanced' && summaryButton.current ? summaryButton : notesButton).current
       if (!active) return
       const tab = active.getBoundingClientRect(), row = tabs.getBoundingClientRect()
       const x = getComputedStyle(tabs).direction === 'rtl' ? tab.right - row.right : tab.left - row.left
@@ -263,9 +269,9 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     position()
     const resize = new ResizeObserver(position)
     resize.observe(tabs)
-    for (const button of [transcriptButton.current, notesButton.current, summaryButton.current]) if (button) resize.observe(button)
+    for (const button of [transcriptButton.current, notesButton.current, summaryButton.current, agentButton.current]) if (button) resize.observe(button)
     return () => resize.disconnect()
-  }, [primary, view, m?.state, notes?.status])
+  }, [primary, view, m?.state, notes?.status, agentTab.available])
 
   const summarizing = finishing || summaryPending
   const resumeHandled = useRef(false)
@@ -287,6 +293,12 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     openedTranscription.current = stage
     if (waitingForTranscript || transcriptionBusy(m.transcriptionState)) setPrimary('transcript')
   }, [m, id, waitingForTranscript])
+  // Recording with a project opens the Agent tab once per note; a tab the person picks afterwards is kept.
+  useEffect(() => {
+    if (m?.id !== id || m.state !== 'recording' || !agentTab.project || agentOpened.has(id)) return
+    agentOpened.add(id)
+    setPrimary('agent')
+  }, [m?.id, m?.state, id, agentTab.project])
   const resumeUntil = Math.max(m?.eventEndedAt ?? 0, m?.endedAt == null ? 0 : m.endedAt + 10 * 60_000)
   const recent = useBoundaryTime(resumeUntil) < resumeUntil
   const finished = !!m && (m.state === 'stopped' || m.state === 'done') && !finishing && !m.stopSavePending && m.trashedAt == null
@@ -304,14 +316,14 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   const resumeLabel = stopAction ? t('Stop summarizing') : t('Resume recording')
 
   const pick = (v: 'mine' | 'enhanced') => { picked.current = true; setView(v); mineSave.flush(); enhancedSave.flush() }
-  const pickPrimary = (next: 'transcript' | 'notes', pointer = false) => {
+  const pickPrimary = (next: 'transcript' | 'notes' | 'agent', pointer = false) => {
     setTabPointer(pointer)
     if (next === primaryState) return
     setPrimary(next)
-    if (next === 'transcript') setRewriteOpen(false)
+    if (next !== 'notes') setRewriteOpen(false)
     void mineSave.flush(); void enhancedSave.flush()
   }
-  const pickTab = (next: 'transcript' | 'notes', side?: 'mine' | 'enhanced', pointer = false) => {
+  const pickTab = (next: 'transcript' | 'notes' | 'agent', side?: 'mine' | 'enhanced', pointer = false) => {
     requestFinish(false)
     const request = ++tabRequest.current
     panelTransition.current?.skipTransition()
@@ -332,7 +344,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   const primaryKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
-    const buttons = [transcriptButton.current, notesButton.current, ...(hasEnhanced ? [summaryButton.current] : [])]
+    const buttons = [transcriptButton.current, notesButton.current, ...(hasEnhanced ? [summaryButton.current] : []), ...(agentTab.available ? [agentButton.current] : [])]
     const direction = getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1
     const step = e.key === 'ArrowRight' ? direction : -direction
     const index = buttons.indexOf(e.currentTarget)
@@ -472,6 +484,10 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
               onClick={(e) => pickTab('notes', 'enhanced', e.detail > 0)}>
               {t('Summary')}{summaryPending && <span className="summary-writing-mark" aria-hidden="true" />}
             </button>}
+            {agentTab.available && <button ref={agentButton} id="note-agent-tab" data-testid="note-agent-tab" role="tab" aria-selected={primary === 'agent'} aria-controls="note-agent-panel"
+              tabIndex={primary === 'agent' ? 0 : -1} onKeyDown={primaryKey} onClick={(e) => pickTab('agent', undefined, e.detail > 0)}>
+              <AgentTabLabel unread={agentTab.unread} />
+            </button>}
             </div>
             {hasEnhanced && summaryPending && <span id="note-summary-phase" hidden>{notes.status === 'waiting' ? t('Preparing…') : t('Writing the summary')}</span>}
             {primary === 'transcript' && <div ref={setTranscriptToolbar} className="note-primary-tools" />}
@@ -497,9 +513,11 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
                   : undefined
             } id={id} processing={transcribing} replacing={!!m.transcriptionAgain} recording={recording} active={primary === 'transcript'} inline toolbar={transcriptToolbar} focus={at?.ms != null ? { ...at, ms: at.ms } : undefined} />
           </section>}
+          {agentTab.available && <section hidden={primary !== 'agent'} id="note-agent-panel" role="tabpanel" aria-labelledby="note-agent-tab" className="note-content overflow-y-auto">
+            <div className="note-page-width"><AgentTab meetingId={id} /></div>
+          </section>}
           </div>
         </div>
-        <AgentPanel meetingId={id} recording={recording} />
         <footer className="note-footer">
             {m.stopSavePending && (
               <InlineError testId="note-stop-unsaved" className="mt-5">

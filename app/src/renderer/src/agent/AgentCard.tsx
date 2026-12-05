@@ -14,7 +14,7 @@ export function AgentCard({ card, onTrace, tracing, onRate }: {
   card: Card
   onTrace: () => void
   tracing: boolean
-  onRate?: (rating: 'useful' | 'wrong', reason: string | null) => void
+  onRate: (rating: 'useful' | 'wrong', reason: string | null) => void
 }) {
   const [open, setOpen] = useState<number | null>(null)
   const [wrong, setWrong] = useState(false)
@@ -105,21 +105,19 @@ export function AgentCard({ card, onTrace, tracing, onRate }: {
         <button type="button" data-testid="agent-card-trace" aria-expanded={tracing} className="workspace-button" onClick={onTrace}>Trace</button>
       </div>
 
-      {onRate && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <button type="button" data-testid="agent-rate-useful" aria-pressed={card.rating === 'useful'} className="workspace-button" onClick={() => onRate('useful', null)}>Useful</button>
-            <button type="button" data-testid="agent-rate-wrong" aria-pressed={card.rating === 'wrong'} className="workspace-button" onClick={() => setWrong(true)}>Wrong</button>
-            {card.reason && <span className="text-[12px] text-muted">{card.reason}</span>}
-          </div>
-          {wrong && (
-            <div className="flex items-center gap-2">
-              <input data-testid="agent-rate-reason" aria-label="Why is it wrong?" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-              <button type="button" data-testid="agent-rate-save" className="workspace-button primary" onClick={() => { onRate('wrong', reason.trim() || null); setWrong(false) }}>Save</button>
-            </div>
-          )}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <button type="button" data-testid="agent-rate-useful" aria-pressed={card.rating === 'useful'} className="workspace-button" onClick={() => onRate('useful', null)}>Useful</button>
+          <button type="button" data-testid="agent-rate-wrong" aria-pressed={card.rating === 'wrong'} className="workspace-button" onClick={() => setWrong(true)}>Wrong</button>
+          {card.reason && <span className="text-[12px] text-muted">{card.reason}</span>}
         </div>
-      )}
+        {wrong && (
+          <div className="flex items-center gap-2">
+            <input data-testid="agent-rate-reason" aria-label="Why is it wrong?" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <button type="button" data-testid="agent-rate-save" className="workspace-button primary" onClick={() => { onRate('wrong', reason.trim() || null); setWrong(false) }}>Save</button>
+          </div>
+        )}
+      </div>
     </article>
   )
 }
