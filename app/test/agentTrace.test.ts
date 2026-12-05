@@ -41,7 +41,7 @@ it('names the step that found a source', () => {
 
 it('builds the live turn from recorded frames', () => {
   const frames: Frame[] = JSON.parse(readFileSync(join(__dirname, 'fixtures/agent/omp-frames.json'), 'utf8'))
-  let a: TurnActivity = { startedAt: 0, model: null, toolCount: 0, costUsd: 0, scouts: [] }
+  let a: TurnActivity = { id: 't', startedAt: 0, model: null, toolCount: 0, costUsd: 0, scouts: [] }
   let sawTool = false
   for (const f of frames) {
     a = nextActivity(a, f, repos) ?? a

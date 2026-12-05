@@ -14,6 +14,7 @@ const reply = (text: string, status = 'completed', error?: { message: string }):
   { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }] } },
   { type: 'prompt_result', id: 'x', status, ...(error ? { error } : {}) },
 ]
+const intent = (o: Record<string, unknown> = {}): Frame => ({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'INTENT ' + JSON.stringify({ update: null, topic: 'Slicer', quote: 'filter by region', say: 'Let me check.', ...o }) }, { type: 'toolCall' }] } })
 
 /** a session whose prompts answer from a queue; a Promise entry waits for the test to resolve it */
 function fake() {
@@ -284,4 +285,78 @@ it('restarting a meeting mid-turn drops the old turn and starts fresh', async ()
   expect(opened.n).toBe(2)
   expect(cards()).toHaveLength(1)
   expect(f.prompts.at(-1)).toContain('## Project context')
+})
+
+it('starts a turn right after a question', async () => {
+  const { agent, f } = setup()
+  agent.final(line('can it filter by region?'))
+  await vi.advanceTimersByTimeAsync(10)
+  expect(f.prompts).toHaveLength(1)
+})
+
+it('waits for a pause before a turn', async () => {
+  const { agent, f } = setup()
+  agent.final(line('a'))
+  await vi.advanceTimersByTimeAsync(1500)
+  agent.final(line('b'))
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(f.prompts).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(600)
+  expect(f.prompts).toHaveLength(1)
+  expect(f.prompts[0]).toMatch(/Ann: a[\s\S]*Ann: b/)
+})
+
+it('starts a turn within the window while lines keep coming', async () => {
+  const { agent, f } = setup()
+  for (let i = 0; i < 5; i++) { agent.final(line('x' + i)); await vi.advanceTimersByTimeAsync(1000) }
+  expect(f.prompts).toHaveLength(1)
+})
+
+it('shows a checking card from the INTENT line, then answers it', async () => {
+  const { agent, f } = setup()
+  f.answers.push([intent(), ...reply(decision({ quote: 'filter by region' }))])
+  await batch(agent, 'can we filter by region?')
+  expect(cards()).toHaveLength(2)
+  expect(cards()[0]).toMatchObject({ id: 'c1', stage: 'checking', say: 'Let me check.', quote: 'filter by region' })
+  expect(cards()[1]).toMatchObject({ id: 'c1', say: 'It has no region filter.' })
+  expect(cards()[1]).not.toHaveProperty('stage')
+  expect(agent.cards(M)).toHaveLength(1)
+})
+
+it('marks a checking card unanswered when the turn gives no answer', async () => {
+  const { agent, f } = setup()
+  f.answers.push([intent(), ...reply('```json\n{"action":"none"}\n```')])
+  await batch(agent, 'a')
+  expect(cards().at(-1)).toMatchObject({ id: 'c1', stage: 'unanswered' })
+})
+
+it('logs how long the checking card took', async () => {
+  const f = fake()
+  const agent = createAgent({ open: async () => f.s, emit: (e) => events.push(e), save: () => {}, now: () => clock, newId: () => 'c' })
+  agent.start(M, project, 1000)
+  f.answers.push([intent(), ...reply(decision())])
+  agent.final(line('a', 4000))
+  clock = 7000
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(log).toHaveBeenCalledWith('AGENT', 'intent c latency 2000 ms')
+  log.mockRestore()
+})
+
+it('keeps the earlier answer when a follow-up check finds nothing', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision()), [intent({ update: 'c1' }), ...reply('```json\n{"action":"none"}\n```')])
+  await batch(agent, 'a')
+  await batch(agent, 'b')
+  expect(agent.cards(M)).toHaveLength(1)
+  expect(agent.cards(M)[0]).toMatchObject({ id: 'c1', say: 'It has no region filter.' })
+  expect(agent.cards(M)[0]).not.toHaveProperty('stage')
+})
+
+it('answers the card the decision names when the INTENT line named another', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision()), [intent(), ...reply(decision({ update: 'c1', say: 'Still no region filter.' }))])
+  await batch(agent, 'a')
+  await batch(agent, 'b')
+  expect(agent.cards(M)).toMatchObject([{ id: 'c1', say: 'Still no region filter.' }, { id: 'c2', stage: 'unanswered' }])
 })

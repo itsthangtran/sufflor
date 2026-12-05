@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent, Card, Line, Project, TraceStep, TurnActivity } from '../../shared/agent'
-import { parseDecision } from './decision'
+import { type Intent, parseDecision, parseIntent } from './decision'
 import type { Frame } from './omp'
 import { buildPrompt } from './prompt'
 import { nextActivity, toSteps, withVia } from './trace'
@@ -12,7 +12,8 @@ export type AgentDeps = {
   emit: (e: AgentEvent) => void
   save: (meetingId: string, cards: Card[]) => void
   now?: () => number          // default Date.now
-  windowMs?: number           // default 5000: wait after the first new line before a turn
+  windowMs?: number           // default 5000: the longest wait after the first waiting line before a turn
+  quietMs?: number            // default 2000: a turn starts after this long without a new line
   newId?: () => string        // default crypto.randomUUID
 }
 
@@ -20,19 +21,63 @@ type State = {
   id: string; project: Project; startedAt: number; pending: Line[]; cards: Card[]; first: boolean
   omp: AgentSession | null; opening: Promise<AgentSession> | null; running: boolean; stopped: boolean
   timer: ReturnType<typeof setTimeout> | undefined
+  cap: ReturnType<typeof setTimeout> | undefined
 }
+
+/** a quote only when the lines say it word for word; a paraphrase would point at words nobody said */
+const verbatim = (q: string | null, heard: Line[]) => (q && heard.some((l) => l.text.includes(q)) ? q : null)
 
 export function createAgent(d: AgentDeps) {
   const now = d.now ?? Date.now
   const windowMs = d.windowMs ?? 5000
+  const quietMs = d.quietMs ?? 2000
+  const asks = (l: Line) => l.text.trimEnd().endsWith('?')
+  /** a turn after `delay`, and at the latest windowMs after the first waiting line */
+  const schedule = (s: State, delay: number) => {
+    clearTimeout(s.timer)
+    s.timer = setTimeout(() => void flush(s), delay)
+    s.cap ??= setTimeout(() => void flush(s), windowMs)
+  }
   const newId = d.newId ?? randomUUID
   const states = new Map<string, State>()
   const status = (s: State, st: 'idle' | 'thinking' | 'stopped' | 'error', message?: string) =>
     d.emit({ t: 'status', meetingId: s.id, status: st, ...(message ? { message } : {}) })
+  const backup = new Map<string, Card>() // a card's answer before a follow-up INTENT replaced it with a holding line
+  /** a checking card whose turn ended without an answer: an earlier answer comes back, a new card becomes unanswered */
+  const unanswered = (s: State, c: Card | undefined) => {
+    if (c?.stage !== 'checking') return
+    const old = backup.get(c.id)
+    backup.delete(c.id)
+    if (old) s.cards[s.cards.indexOf(c)] = old
+    else c.stage = 'unanswered'
+    d.emit({ t: 'card', card: { ...(old ?? c) } })
+  }
+
+  /** stage one: what was asked and a holding line, shown while the scouts look */
+  function checking(s: State, batch: Line[], i: Intent, latencyMs: number): Card {
+    const heard = batch.slice(-4)
+    const fields = { topic: i.topic, say: i.say, heard, quote: verbatim(i.quote, heard), stage: 'checking' as const, updatedAt: now() }
+    const existing = i.update ? s.cards.find((c) => c.id === i.update) : undefined
+    let card: Card
+    if (existing) {
+      if (!existing.stage) backup.set(existing.id, { ...existing })
+      Object.assign(existing, fields)
+      delete existing.rating
+      delete existing.reason
+      card = existing
+    } else {
+      card = { id: newId(), meetingId: s.id, question: null, sources: [], grounded: false, createdAt: now(), latencyMs: 0, trace: [], ...fields }
+      s.cards.push(card)
+    }
+    d.emit({ t: 'card', card: { ...card } })
+    console.info('AGENT', `intent ${card.id} latency ${latencyMs} ms`) // read by scripts/agent-latency.mjs
+    return card
+  }
 
   /** one prompt for one batch; returns true when it emitted an error status */
   async function turn(s: State, batch: Line[]): Promise<boolean> {
     let fromSession = true
+    let made: Card | undefined // the card this turn showed as checking
     try {
       if (!s.omp) {
         s.opening ??= d.open(s.project)
@@ -47,10 +92,11 @@ export function createAgent(d: AgentDeps) {
       if (s.stopped) { await omp.close(); return false }
       const text = buildPrompt({ project: s.project, first: s.first, batch, cards: s.cards })
       s.first = false
+      const latency = () => now() - (s.startedAt + Math.max(...batch.map((l) => l.endMs)))
       const trace: TraceStep[] = []
       let lastText = ''
       let result: Frame | undefined
-      let activity: TurnActivity = { startedAt: now(), model: null, toolCount: 0, costUsd: 0, scouts: [] }
+      let activity: TurnActivity = { id: randomUUID(), startedAt: now(), model: null, toolCount: 0, costUsd: 0, scouts: [] }
       d.emit({ t: 'activity', meetingId: s.id, turn: activity })
       // cleared before any later error status, which must stay the last event
       try {
@@ -63,33 +109,39 @@ export function createAgent(d: AgentDeps) {
           if (f.type === 'message_end' && m?.role === 'assistant') {
             const t = (m.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
             if (t.trim()) lastText = t // a tool-call-only message must not erase the decision
+            if (!made) { const intent = parseIntent(t); if (intent) made = checking(s, batch, intent, latency()) }
           }
           if (f.type === 'prompt_result') result = f
         }
       } finally { d.emit({ t: 'activity', meetingId: s.id, turn: null }) }
       fromSession = false
       if (s.stopped) return false
-      if (!result) return false // agentInvoked: false, the agent did not run; nothing to decide
+      if (!result) { unanswered(s, made); return false } // agentInvoked: false, the agent did not run; nothing to decide
       if (result.status !== 'completed') {
+        unanswered(s, made)
         const msg = (result.error as { message?: string } | undefined)?.message
         status(s, 'error', 'Agent turn ' + String(result.status) + (msg ? ': ' + msg : ''))
         return true
       }
       const decision = parseDecision(lastText, s.project.repos)
-      if (decision.action === 'none') { if (decision.error) console.info('AGENT', decision.error); return false }
+      if (decision.action === 'none') { if (decision.error) console.info('AGENT', decision.error); unanswered(s, made); return false }
       const { update, quote: said, ...draft } = decision.draft
       const heard = batch.slice(-4)
-      // only a verbatim quote is highlighted; a paraphrase would point at words nobody said
-      const quote = said && heard.some((l) => l.text.includes(said)) ? said : null
+      const quote = verbatim(said, heard)
       const fields = { ...draft, sources: withVia(draft.sources, trace), heard, quote }
-      const latencyMs = now() - (s.startedAt + Math.max(...batch.map((l) => l.endMs)))
-      const existing = update ? s.cards.find((c) => c.id === update) : undefined
+      const latencyMs = latency()
+      const named = update ? s.cards.find((c) => c.id === update) : undefined
+      // the answer names another card than the INTENT line did: that card gets the answer, the checking one ends
+      if (made && named && named !== made) unanswered(s, made)
+      const existing = named && named !== made ? named : made ?? named
       let card: Card
       if (existing) {
         Object.assign(existing, fields, { updatedAt: now(), trace, latencyMs })
         // a rating judged the old text, not this one
         delete existing.rating
         delete existing.reason
+        delete existing.stage
+        backup.delete(existing.id)
         card = existing
       } else {
         card = { id: newId(), meetingId: s.id, ...fields, createdAt: now(), updatedAt: now(), latencyMs, trace }
@@ -106,6 +158,7 @@ export function createAgent(d: AgentDeps) {
         s.opening = null
         s.first = true
       }
+      unanswered(s, made)
       status(s, 'error', String(e))
       return true
     }
@@ -113,7 +166,8 @@ export function createAgent(d: AgentDeps) {
 
   async function flush(s: State) {
     clearTimeout(s.timer)
-    s.timer = undefined
+    clearTimeout(s.cap)
+    s.timer = s.cap = undefined
     if (s.running || !s.pending.length) return
     s.running = true
     const batch = s.pending.splice(0)
@@ -123,7 +177,7 @@ export function createAgent(d: AgentDeps) {
       s.running = false
       if (!s.stopped) {
         if (!failed) status(s, 'idle')
-        if (s.pending.length) s.timer = setTimeout(() => void flush(s), windowMs)
+        if (s.pending.length) schedule(s, 0) // these lines already waited through the turn
       }
     }
   }
@@ -133,7 +187,10 @@ export function createAgent(d: AgentDeps) {
     if (!s || s.stopped) return
     s.stopped = true
     clearTimeout(s.timer)
+    clearTimeout(s.cap)
     s.timer = undefined
+    s.cap = undefined
+    for (const c of [...s.cards]) unanswered(s, c)
     status(s, 'stopped')
     d.save(id, s.cards)
     // an open still in flight is closed by the turn awaiting it
@@ -159,7 +216,8 @@ export function createAgent(d: AgentDeps) {
     start(meetingId: string, project: Project, startedAt: number, cards?: Card[]) {
       const old = states.get(meetingId)
       if (old && !old.stopped) void stop(meetingId)
-      const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, omp: null, opening: null, running: false, stopped: false, timer: undefined }
+      const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, omp: null, opening: null, running: false, stopped: false, timer: undefined, cap: undefined }
+      for (const c of s.cards) if (c.stage === 'checking') c.stage = 'unanswered' // saved mid-turn, by a rating, before a crash
       states.set(meetingId, s)
       status(s, 'idle')
     },
@@ -167,7 +225,7 @@ export function createAgent(d: AgentDeps) {
       const s = states.get(line.meetingId)
       if (!s || s.stopped || !line.text.trim()) return
       s.pending.push(line)
-      if (!s.timer && !s.running) s.timer = setTimeout(() => void flush(s), windowMs)
+      if (!s.running) schedule(s, asks(line) ? 0 : quietMs) // a running turn schedules the next one when it ends
     },
     stop,
     rate,

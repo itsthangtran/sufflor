@@ -37,6 +37,8 @@ export type Card = {
   rating?: 'useful' | 'wrong'
   /** why the card was wrong, as the person typed it (at most 300 characters) */
   reason?: string
+  /** absent: answered. "checking": the agent said what was asked and is looking it up. "unanswered": the turn ended without an answer */
+  stage?: 'checking' | 'unanswered'
 }
 
 export type Project = { name: string; markdown: string; repos: string[] }
@@ -45,8 +47,8 @@ export type AgentStatus = 'idle' | 'thinking' | 'stopped' | 'error'
 
 /** one scout in the running turn, from omp's subagent_progress and its tool events */
 export type ScoutActivity = { id: string; agent: string; model: string | null; status: string; tool: string | null; toolCount: number; costUsd: number; durationMs: number }
-/** the running turn: the main agent's model, its own tool calls and cost, and its scouts */
-export type TurnActivity = { startedAt: number; model: string | null; toolCount: number; costUsd: number; scouts: ScoutActivity[] }
+/** the running turn: the main agent's model, its own tool calls and cost, and its scouts; id is the turn's unique id, which live sessions and the card's rows refer to */
+export type TurnActivity = { id: string; startedAt: number; model: string | null; toolCount: number; costUsd: number; scouts: ScoutActivity[] }
 
 export type AgentEvent =
   | { t: 'card'; card: Card }

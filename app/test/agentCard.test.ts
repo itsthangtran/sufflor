@@ -39,7 +39,7 @@ it('shows the rating as pressed', () => {
 
 it('shows the live turn and its scouts', () => {
   const html = renderToStaticMarkup(createElement(AgentLive, {
-    turn: { startedAt: 0, model: 'claude-sonnet-5-5', toolCount: 1, costUsd: 0.02, scouts: [{ id: 's', agent: 'scout', model: 'anthropic/claude-haiku-5-5', status: 'running', tool: 'Grep "slicer" in repo-revenue', toolCount: 2, costUsd: 0.001, durationMs: 2100 }] },
+    turn: { id: 't', startedAt: 0, model: 'claude-sonnet-5-5', toolCount: 1, costUsd: 0.02, scouts: [{ id: 's', agent: 'scout', model: 'anthropic/claude-haiku-5-5', status: 'running', tool: 'Grep "slicer" in repo-revenue', toolCount: 2, costUsd: 0.001, durationMs: 2100 }] },
     now: 6200,
   }))
   expect(html).toContain('claude-sonnet-5-5')
