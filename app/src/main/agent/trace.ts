@@ -5,7 +5,7 @@
 // - read paths can carry a selector such as `:raw` or `:50-80`.
 // - 'started' arrives before its parent task call's tool_execution_start: steps are not parent-first, link them by id.
 import { basename } from 'node:path'
-import type { TraceStep } from '../../shared/agent'
+import type { Source, TraceStep } from '../../shared/agent'
 import type { Frame } from './omp'
 
 type Args = Record<string, unknown>
@@ -61,3 +61,10 @@ export function toSteps(f: Frame, now: number, repos: string[]): TraceStep[] {
   }
   return []
 }
+
+/** each source with `via`: the label of the first tool step whose label names the source's file */
+export const withVia = (sources: Source[], trace: TraceStep[]): Source[] =>
+  sources.map((s) => {
+    const step = trace.find((t) => t.kind === 'tool' && t.label.includes(s.path))
+    return step ? { ...s, via: step.label } : s
+  })

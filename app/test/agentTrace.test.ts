@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { TraceStep } from '../src/shared/agent'
 import type { Frame } from '../src/main/agent/omp'
-import { toSteps } from '../src/main/agent/trace'
+import { toSteps, withVia } from '../src/main/agent/trace'
 
 const repos = ['<REPO_REVENUE>', '<REPO_INVENTORY>']
 
@@ -32,4 +32,9 @@ it('marks a failed tool as an error', () => {
 
 it('ignores streaming updates', () => {
   expect(toSteps({ type: 'message_update' }, 1, repos)).toEqual([])
+})
+
+it('names the step that found a source', () => {
+  expect(withVia([{ path: 'repo-revenue/reports/Slicer.ts', line: 6 }], [{ id: 't', at: 0, kind: 'tool', label: 'Read repo-revenue/reports/Slicer.ts' }])[0].via)
+    .toBe('Read repo-revenue/reports/Slicer.ts')
 })

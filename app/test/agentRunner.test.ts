@@ -91,6 +91,21 @@ it('creates a card with a resolved source', async () => {
   expect(cards()[0]).toMatchObject({ id: 'c1', grounded: true, sources: [{ path: 'repo-revenue/reports/Slicer.ts', line: 6 }] })
 })
 
+it('keeps the heard lines and a verbatim quote', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision({ quote: 'filter by region' })))
+  await batch(agent, 'a', 'b', 'c', 'd', 'can we filter by region?')
+  expect(cards()[0].heard!.map((l) => l.text)).toEqual(['b', 'c', 'd', 'can we filter by region?'])
+  expect(cards()[0].quote).toBe('filter by region')
+})
+
+it('drops a quote nobody said', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision({ quote: 'invented words' })))
+  await batch(agent, 'can we filter by region?')
+  expect(cards()[0].quote).toBeNull()
+})
+
 it('updates a card by id', async () => {
   const { agent, f } = setup()
   f.answers.push(reply(decision()), reply(decision({ update: 'c1', say: 'Region is filtered in the API.' })))

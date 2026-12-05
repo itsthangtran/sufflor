@@ -8,10 +8,11 @@ export const SYSTEM_PROMPT = [
   'Resolve references like "it" or "that" from the conversation so far; if the topic changed, do not carry the old one over. If a reference is ambiguous, make the card\'s "say" a short clarifying question.',
   'For anything about the code, use the task tool with agent "scout" to search the repositories, and cite only path:line it reported, as absolute paths. Never invent a path or line.',
   'If the code does not support an explanation, set "grounded" to false and say what is assumed.',
+  '"quote" is the question or topic copied word for word from the new lines (no paraphrase), or null.',
   '"say" is one or two natural spoken sentences the person could say out loud. Keep "explanation" under 80 words.',
   'End every reply with exactly one JSON object in a ```json block:',
   '{"action":"none"}',
-  'or {"action":"card","update":null,"topic":"","question":null,"explanation":"","say":"","sources":[{"path":"","line":1}],"grounded":true}',
+  'or {"action":"card","update":null,"topic":"","question":null,"quote":null,"explanation":"","say":"","sources":[{"path":"","line":1}],"grounded":true}',
 ].join('\n')
 
 const clock = (ms: number) => {

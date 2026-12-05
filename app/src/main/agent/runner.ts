@@ -3,7 +3,7 @@ import type { AgentEvent, Card, Line, Project, TraceStep } from '../../shared/ag
 import { parseDecision } from './decision'
 import type { Frame } from './omp'
 import { buildPrompt } from './prompt'
-import { toSteps } from './trace'
+import { toSteps, withVia } from './trace'
 
 /** what the runner needs from OMP: phase 1's OmpSession satisfies it */
 export type AgentSession = { prompt(message: string): AsyncIterable<Frame>; abort(): void; close(): Promise<void> }
@@ -70,7 +70,11 @@ export function createAgent(d: AgentDeps) {
       }
       const decision = parseDecision(lastText, s.project.repos)
       if (decision.action === 'none') { if (decision.error) console.info('AGENT', decision.error); return false }
-      const { update, ...fields } = decision.draft
+      const { update, quote: said, ...draft } = decision.draft
+      const heard = batch.slice(-4)
+      // only a verbatim quote is highlighted; a paraphrase would point at words nobody said
+      const quote = said && heard.some((l) => l.text.includes(said)) ? said : null
+      const fields = { ...draft, sources: withVia(draft.sources, trace), heard, quote }
       const latencyMs = now() - (s.startedAt + Math.max(...batch.map((l) => l.endMs)))
       const existing = update ? s.cards.find((c) => c.id === update) : undefined
       let card: Card
