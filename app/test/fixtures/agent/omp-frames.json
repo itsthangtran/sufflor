@@ -243,7 +243,7 @@
           "id": "toolu_012LbTys75heH1y1bNNTV5Lf",
           "name": "task",
           "arguments": {
-            "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+            "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
             "tasks": [
               {
                 "agent": "scout",
@@ -333,7 +333,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -349,7 +349,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -444,7 +444,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -629,7 +629,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -731,7 +731,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -837,7 +837,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -943,7 +943,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -1039,7 +1039,7 @@
         "streaming": {
           "kind": "call",
           "tool": "find",
-          "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+          "args": "<ROOT>/repo-reve…",
           "argsKey": "path"
         }
       },
@@ -1051,7 +1051,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -1101,7 +1101,7 @@
             "streaming": {
               "kind": "call",
               "tool": "find",
-              "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+              "args": "<ROOT>/repo-reve…",
               "argsKey": "path"
             }
           }
@@ -1124,7 +1124,7 @@
               "name": "grep",
               "arguments": {
                 "pattern": "(?i)slic|region",
-                "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+                "path": "<REPO_REVENUE>"
               }
             },
             {
@@ -1140,7 +1140,7 @@
                   "filter",
                   "region"
                 ],
-                "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+                "path": "<REPO_REVENUE>"
               }
             }
           ],
@@ -1238,7 +1238,7 @@
         "toolName": "grep",
         "args": {
           "pattern": "(?i)slic|region",
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         }
       }
     }
@@ -1280,7 +1280,7 @@
         "resolvedModelIsFallback": false,
         "contextTokens": 28940,
         "currentTool": "grep",
-        "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+        "currentToolArgs": "<ROOT>/repo-reve…",
         "currentToolArgsKey": "path",
         "currentToolStartMs": 1796469996556
       },
@@ -1304,7 +1304,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         }
       }
     }
@@ -1346,7 +1346,7 @@
         "resolvedModelIsFallback": false,
         "contextTokens": 28940,
         "currentTool": "find",
-        "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+        "currentToolArgs": "<ROOT>/repo-reve…",
         "currentToolArgsKey": "path",
         "currentToolStartMs": 1796469996558
       },
@@ -1358,7 +1358,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -1407,7 +1407,7 @@
             "resolvedModelIsFallback": false,
             "contextTokens": 28940,
             "currentTool": "grep",
-            "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "currentToolArgs": "<ROOT>/repo-reve…",
             "currentToolArgsKey": "path",
             "currentToolStartMs": 1796469996556
           }
@@ -1420,7 +1420,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -1469,7 +1469,7 @@
             "resolvedModelIsFallback": false,
             "contextTokens": 28940,
             "currentTool": "find",
-            "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "currentToolArgs": "<ROOT>/repo-reve…",
             "currentToolArgsKey": "path",
             "currentToolStartMs": 1796469996558
           }
@@ -1494,7 +1494,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         },
         "partialResult": {
           "content": [
@@ -1525,8 +1525,8 @@
           ],
           "details": {
             "scopePath": ".",
-            "searchPath": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
-            "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
+            "searchPath": "<REPO_REVENUE>",
+            "cwd": "<REPO_REVENUE>",
             "matchCount": 8,
             "fileCount": 2,
             "files": [
@@ -1573,7 +1573,7 @@
         "recentTools": [
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -1596,7 +1596,7 @@
         "resolvedModelIsFallback": false,
         "contextTokens": 28940,
         "currentTool": "find",
-        "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+        "currentToolArgs": "<ROOT>/repo-reve…",
         "currentToolArgsKey": "path",
         "currentToolStartMs": 1796469996558
       },
@@ -1621,8 +1621,8 @@
           ],
           "details": {
             "scopePath": ".",
-            "searchPath": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
-            "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
+            "searchPath": "<REPO_REVENUE>",
+            "cwd": "<REPO_REVENUE>",
             "matchCount": 8,
             "fileCount": 2,
             "files": [
@@ -1653,7 +1653,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -1687,7 +1687,7 @@
             "recentTools": [
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -1710,7 +1710,7 @@
             "resolvedModelIsFallback": false,
             "contextTokens": 28940,
             "currentTool": "find",
-            "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "currentToolArgs": "<ROOT>/repo-reve…",
             "currentToolArgsKey": "path",
             "currentToolStartMs": 1796469996558
           }
@@ -1736,8 +1736,8 @@
           ],
           "details": {
             "scopePath": ".",
-            "searchPath": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
-            "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
+            "searchPath": "<REPO_REVENUE>",
+            "cwd": "<REPO_REVENUE>",
             "matchCount": 8,
             "fileCount": 2,
             "files": [
@@ -1780,7 +1780,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         },
         "partialResult": {
           "content": [
@@ -1811,7 +1811,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         },
         "partialResult": {
           "content": [
@@ -1842,7 +1842,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         },
         "partialResult": {
           "content": [
@@ -1873,7 +1873,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         },
         "partialResult": {
           "content": [
@@ -1904,7 +1904,7 @@
             "filter",
             "region"
           ],
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+          "path": "<REPO_REVENUE>"
         },
         "partialResult": {
           "content": [
@@ -1982,7 +1982,7 @@
               "failures": []
             },
             "elapsedMs": 743.8860420000001,
-            "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+            "cwd": "<REPO_REVENUE>"
           }
         },
         "isError": false
@@ -2011,14 +2011,14 @@
         "recentTools": [
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -2109,7 +2109,7 @@
               "failures": []
             },
             "elapsedMs": 743.8860420000001,
-            "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+            "cwd": "<REPO_REVENUE>"
           },
           "isError": false,
           "timestamp": 1796469997306
@@ -2122,7 +2122,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -2156,14 +2156,14 @@
             "recentTools": [
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -2255,7 +2255,7 @@
               "failures": []
             },
             "elapsedMs": 743.8860420000001,
-            "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+            "cwd": "<REPO_REVENUE>"
           },
           "isError": false,
           "timestamp": 1796469997306
@@ -2278,7 +2278,7 @@
               "name": "grep",
               "arguments": {
                 "pattern": "(?i)slic|region",
-                "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+                "path": "<REPO_REVENUE>"
               }
             },
             {
@@ -2294,7 +2294,7 @@
                   "filter",
                   "region"
                 ],
-                "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+                "path": "<REPO_REVENUE>"
               }
             }
           ],
@@ -2391,8 +2391,8 @@
             ],
             "details": {
               "scopePath": ".",
-              "searchPath": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
-              "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
+              "searchPath": "<REPO_REVENUE>",
+              "cwd": "<REPO_REVENUE>",
               "matchCount": 8,
               "fileCount": 2,
               "files": [
@@ -2474,7 +2474,7 @@
                 "failures": []
               },
               "elapsedMs": 743.8860420000001,
-              "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+              "cwd": "<REPO_REVENUE>"
             },
             "isError": false,
             "timestamp": 1796469997306
@@ -2601,7 +2601,7 @@
               "id": "toolu_01EDEg8fditGgPyAuxfpXBn4",
               "name": "read",
               "arguments": {
-                "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts:raw"
+                "path": "<REPO_REVENUE>/reports/Slicer.ts:raw"
               }
             }
           ],
@@ -2698,7 +2698,7 @@
         "toolCallId": "toolu_01EDEg8fditGgPyAuxfpXBn4",
         "toolName": "read",
         "args": {
-          "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts:raw"
+          "path": "<REPO_REVENUE>/reports/Slicer.ts:raw"
         }
       }
     }
@@ -2725,14 +2725,14 @@
         "recentTools": [
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -2755,7 +2755,7 @@
         "resolvedModelIsFallback": false,
         "contextTokens": 29660,
         "currentTool": "read",
-        "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+        "currentToolArgs": "<ROOT>/repo-reve…",
         "currentToolArgsKey": "path",
         "currentToolStartMs": 1796470000446
       },
@@ -2767,7 +2767,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -2801,14 +2801,14 @@
             "recentTools": [
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -2831,7 +2831,7 @@
             "resolvedModelIsFallback": false,
             "contextTokens": 29660,
             "currentTool": "read",
-            "currentToolArgs": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "currentToolArgs": "<ROOT>/repo-reve…",
             "currentToolArgsKey": "path",
             "currentToolStartMs": 1796470000446
           }
@@ -2877,7 +2877,7 @@
             "meta": {
               "source": {
                 "type": "path",
-                "value": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts"
+                "value": "<REPO_REVENUE>/reports/Slicer.ts"
               },
               "pagedSource": true
             }
@@ -2909,21 +2909,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -2988,7 +2988,7 @@
             "meta": {
               "source": {
                 "type": "path",
-                "value": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts"
+                "value": "<REPO_REVENUE>/reports/Slicer.ts"
               },
               "pagedSource": true
             }
@@ -3004,7 +3004,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -3038,21 +3038,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -3118,7 +3118,7 @@
             "meta": {
               "source": {
                 "type": "path",
-                "value": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts"
+                "value": "<REPO_REVENUE>/reports/Slicer.ts"
               },
               "pagedSource": true
             }
@@ -3149,7 +3149,7 @@
               "id": "toolu_01EDEg8fditGgPyAuxfpXBn4",
               "name": "read",
               "arguments": {
-                "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts:raw"
+                "path": "<REPO_REVENUE>/reports/Slicer.ts:raw"
               }
             }
           ],
@@ -3267,7 +3267,7 @@
               "meta": {
                 "source": {
                   "type": "path",
-                  "value": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts"
+                  "value": "<REPO_REVENUE>/reports/Slicer.ts"
                 },
                 "pagedSource": true
               }
@@ -3399,21 +3399,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -3449,7 +3449,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -3483,21 +3483,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -3551,21 +3551,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -3602,7 +3602,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -3636,21 +3636,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -3705,21 +3705,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -3757,7 +3757,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -3791,21 +3791,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -3861,21 +3861,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -3914,7 +3914,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -3948,21 +3948,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -4019,21 +4019,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -4073,7 +4073,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -4107,21 +4107,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -4179,21 +4179,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -4233,7 +4233,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -4267,21 +4267,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -4339,21 +4339,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -4393,7 +4393,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -4427,21 +4427,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -4499,21 +4499,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -4554,7 +4554,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -4588,21 +4588,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -4661,21 +4661,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -4716,7 +4716,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -4750,21 +4750,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -5024,7 +5024,7 @@
                 "name": "grep",
                 "arguments": {
                   "pattern": "(?i)slic|region",
-                  "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+                  "path": "<REPO_REVENUE>"
                 }
               },
               {
@@ -5040,7 +5040,7 @@
                     "filter",
                     "region"
                   ],
-                  "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+                  "path": "<REPO_REVENUE>"
                 }
               }
             ],
@@ -5136,8 +5136,8 @@
             ],
             "details": {
               "scopePath": ".",
-              "searchPath": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
-              "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue",
+              "searchPath": "<REPO_REVENUE>",
+              "cwd": "<REPO_REVENUE>",
               "matchCount": 8,
               "fileCount": 2,
               "files": [
@@ -5219,7 +5219,7 @@
                 "failures": []
               },
               "elapsedMs": 743.8860420000001,
-              "cwd": "<TMP>/sufflor-spike-8wbcR8/repo-revenue"
+              "cwd": "<REPO_REVENUE>"
             },
             "isError": false,
             "timestamp": 1796469997306
@@ -5238,7 +5238,7 @@
                 "id": "toolu_01EDEg8fditGgPyAuxfpXBn4",
                 "name": "read",
                 "arguments": {
-                  "path": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts:raw"
+                  "path": "<REPO_REVENUE>/reports/Slicer.ts:raw"
                 }
               }
             ],
@@ -5355,7 +5355,7 @@
               "meta": {
                 "source": {
                   "type": "path",
-                  "value": "<TMP>/sufflor-spike-8wbcR8/repo-revenue/reports/Slicer.ts"
+                  "value": "<REPO_REVENUE>/reports/Slicer.ts"
                 },
                 "pagedSource": true
               }
@@ -5477,21 +5477,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -5529,7 +5529,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -5563,21 +5563,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -5633,21 +5633,21 @@
         "recentTools": [
           {
             "tool": "read",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796470000452
           },
           {
             "tool": "find",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469997306
           },
           {
             "tool": "grep",
-            "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+            "args": "<ROOT>/repo-reve…",
             "argsKey": "path",
             "isError": false,
             "endMs": 1796469996565
@@ -5699,7 +5699,7 @@
     "toolCallId": "toolu_012LbTys75heH1y1bNNTV5Lf",
     "toolName": "task",
     "args": {
-      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+      "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
       "tasks": [
         {
           "name": "RevenueSlicerScout",
@@ -5733,21 +5733,21 @@
             "recentTools": [
               {
                 "tool": "read",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796470000452
               },
               {
                 "tool": "find",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469997306
               },
               {
                 "tool": "grep",
-                "args": "<TMP>/sufflor-spike-8wbcR8/repo-reve…",
+                "args": "<ROOT>/repo-reve…",
                 "argsKey": "path",
                 "isError": false,
                 "endMs": 1796469996565
@@ -6052,7 +6052,7 @@
           "id": "toolu_012LbTys75heH1y1bNNTV5Lf",
           "name": "task",
           "arguments": {
-            "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+            "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
             "tasks": [
               {
                 "agent": "scout",
@@ -6485,7 +6485,7 @@
             "id": "toolu_012LbTys75heH1y1bNNTV5Lf",
             "name": "task",
             "arguments": {
-              "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<TMP>/sufflor-spike-8wbcR8/repo-revenue), and determine whether it can filter by region.",
+              "context": "Goal: locate where the revenue slicer filters rows in the repo at the current working directory (<REPO_REVENUE>), and determine whether it can filter by region.",
               "tasks": [
                 {
                   "agent": "scout",

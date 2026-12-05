@@ -88,8 +88,9 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('omp live spike', () => {
 
     const strip = (f: Frame) => f.type === 'message_update' || (f.type === 'subagent_event' && (f.payload as { event?: Frame } | undefined)?.event?.type === 'message_update')
     let text = JSON.stringify(frames.filter((f) => !strip(f)), null, 2)
-    // omp's own temp files sit under tmpdir(); its realpath first, since /var/folders is a substring of /private/var/folders
-    for (const [from, to] of [[repos[0], '<REPO_REVENUE>'], [repos[1], '<REPO_INVENTORY>'], [root, '<ROOT>'], [realpathSync.native(tmpdir()), '<TMP>'], [tmpdir(), '<TMP>'], [homedir(), '<HOME>']]) text = text.split(from).join(to)
+    // omp reports paths both as real (/private/var/…) and as tmpdir() gives them (/var/…); replace each path in both forms before <TMP>
+    const pairs = [[repos[0], '<REPO_REVENUE>'], [repos[1], '<REPO_INVENTORY>'], [root, '<ROOT>']].flatMap(([p, to]) => [[p, to], [p.replace(/^\/private\//, '/'), to]])
+    for (const [from, to] of [...pairs, [realpathSync.native(tmpdir()), '<TMP>'], [tmpdir(), '<TMP>'], [homedir(), '<HOME>']]) text = text.split(from).join(to)
     // \b: omp temp names such as omp-task-<hex> contain "sk-" without being keys
     expect(text).not.toMatch(/\bsk-[A-Za-z0-9_-]{16,}|Bearer\s+[A-Za-z0-9._-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}/)
     expect(text).not.toMatch(/\/Users\/|\/var\/folders|\/private\/var/)
