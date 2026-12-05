@@ -1,6 +1,6 @@
 # ADR-003: Meeting agent runs on Oh My Pi over RPC, read-only by approval
 
-- Status: Accepted; a spike must confirm the items under "Revisit when" before the agent is built on it
+- Status: Accepted
 - Date: 2026-12-03, revised 2026-12-05
 - Decider: project owner
 
@@ -19,7 +19,7 @@ The proof of concept measured speech to suggestion at 9.7 s p50, almost all of i
 ## Decision
 
 - **Runtime:** for each recorded meeting, Electron main starts one `omp --mode rpc --no-ui --no-session` process. Its working directory is the project's first repository; the others are added with `--add-dir`. Each batch of final transcript lines is one `prompt` in that session. The code lives in `app/src/main/agent/`.
-- **Providers, models, credentials:** owned by OMP (`~/.omp/agent/models.yml` and its credential store). Sufflor stores no token. The panel picks the main agent's model from OMP's `get_available_models`; scouts use the bundled `scout` agent and OMP's subagent defaults.
+- **Providers, models, credentials:** owned by OMP (`~/.omp/agent/models.yml` and its credential store). Sufflor stores no token. The panel picks the main agent's model from OMP's `get_available_models`. Until the owner picks one, Sufflor passes `--model anthropic/claude-sonnet-5-5`, not OMP's default, which is slower here (see Spike result). Scouts use the bundled `scout` agent and OMP's subagent defaults.
 - **The owner's setup applies:** rules, hooks, user-level MCP servers and context files load as in normal OMP use. Project-level `.mcp.json` files inside the meeting's repositories do not (`mcp.enableProjectConfig: false`).
 - **Read-only by name, written by Sufflor:** OMP runs with `--approval-mode always-ask` and an overlay `--config <Sufflor data>/agent/omp-readonly.yml` that Sufflor rewrites at every start. It:
   - allows `task` and the MCP tools the owner lists in `<Sufflor data>/agent/mcp-allow.txt` (empty by default);
@@ -52,3 +52,19 @@ A spike shows any of these:
 1. Under the overlay, an `edit`, `write`, `bash` or `eval` call, or a non-allowlisted MCP tool, runs, in the main agent or in a `task` subagent.
 2. `task` subagents cannot run, or their tool events do not stream over RPC.
 3. Start-up plus one scout turn makes the speech-to-card target (15 s p50) unreachable, even with one long-lived process per meeting.
+
+## Spike result (2026-12-05)
+
+omp 19.4.4, macOS 27.2.1. Tools outside the read-only list were refused in the main agent and in a task subagent; at start, no tools had to be denied beyond the fixed list. MCP: no `mcp__context7_query_docs` call ran in the main agent or in a subagent. Even 20 s after start, `get_state` lists no MCP tools in the RPC session. Subagent tool events streamed over RPC and ended before `prompt_result`.
+
+Start-up took about 0.35 s. One scout turn took:
+
+|Main model|Run 1|Run 2|Run 3|
+|---|---|---|---|
+|`claude-opus-5-5`|22.5 s|19.4 s|16.9 s|
+|`claude-sonnet-5-5`|14.2 s|14.0 s|14.5 s|
+|`claude-haiku-5-5`|13.5 s|14.0 s|14.9 s|
+
+The scout subagent (three `claude-haiku-5-5` calls) takes about 9 s of every turn, whatever the main model is. The spike gate was 12 s; the owner raised it to 15 s and chose Sonnet as the default main model, which gives better answers than Haiku at the same speed. With the 5 s batch window, speech to card is expected to be about 19 s, above the 15 s p50 target; phase 6 of the PoC measures it in a real meeting.
+
+Recorded frames are in `app/test/fixtures/agent/omp-frames.json`. The secret scan matches `sk-` only at a word start, because OMP temp names such as `omp-task-<hex>` contain `sk-`; local temp paths are replaced with `<TMP>`.
