@@ -49,9 +49,11 @@ export function createAgent(d: AgentDeps) {
   const status = (s: State, st: 'idle' | 'thinking' | 'stopped' | 'error', message?: string) =>
     d.emit({ t: 'status', meetingId: s.id, status: st, ...(message ? { message } : {}) })
   const backup = new Map<string, Card>() // a card's answer before a follow-up INTENT replaced it with a holding line
+  /** a partial answer was never checked against sources, and an updated card's old sources belong to its old answer */
+  const settle = (c: Card) => { delete c.stage; c.grounded = false; c.sources = [] }
   /** a turn that ended without a final answer: a checking card gets its earlier answer back or becomes unanswered; a partial answer stands as the answer, unconfirmed */
   const unanswered = (s: State, c: Card | undefined) => {
-    if (c?.stage === 'partial') { delete c.stage; d.emit({ t: 'card', card: { ...c } }); return }
+    if (c?.stage === 'partial') { settle(c); d.emit({ t: 'card', card: { ...c } }); return }
     if (c?.stage !== 'checking') return
     const old = backup.get(c.id)
     backup.delete(c.id)
@@ -260,7 +262,7 @@ export function createAgent(d: AgentDeps) {
       if (old && !old.stopped) void stop(meetingId)
       const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, brief: brief ?? null, briefPending: false, omp: null, opening: null, running: false, stopped: false, standby: null, standbyOpening: false, recent: [], timer: undefined, cap: undefined }
       for (const c of s.cards) if (c.stage === 'checking') c.stage = 'unanswered' // saved mid-turn, by a rating, before a crash
-      for (const c of s.cards) if (c.stage === 'partial') delete c.stage
+      for (const c of s.cards) if (c.stage === 'partial') settle(c)
       states.set(meetingId, s)
       status(s, 'idle')
     },

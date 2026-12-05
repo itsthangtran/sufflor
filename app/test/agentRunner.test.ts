@@ -402,7 +402,7 @@ it('keeps a partial answer as the answer when the turn ends without a final one'
   const { agent, f } = setup()
   f.answers.push([answerLine(), ...reply('```json\n{"action":"none"}\n```')])
   await batch(agent, 'a')
-  expect(agent.cards(M)).toMatchObject([{ id: 'c1', say: 'Date only so far; let me check region.' }])
+  expect(agent.cards(M)).toMatchObject([{ id: 'c1', say: 'Date only so far; let me check region.', grounded: false, sources: [] }])
   expect(agent.cards(M)[0].stage).toBeUndefined()
 })
 
