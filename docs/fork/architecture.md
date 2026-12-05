@@ -46,7 +46,7 @@ flowchart LR
 
 Sufflor and Yogurt have different bundle ids, data folders, MCP sockets and Bonjour types, so both can run on the same Mac.
 
-## Meeting agent (in development)
+## Meeting agent
 
 The [product requirements](prd.md) add a private meeting agent. It follows the discussion, sends read-only scouts into the project's repositories, and pushes suggestion cards with `file:line` sources and a trace of what it did. [ADR-003](../decisions/ADR-003-agent-runtime.md) records the runtime: the user's installed Oh My Pi (`omp`) over RPC, read-only by approval.
 
@@ -69,13 +69,14 @@ flowchart LR
 ```
 
 - **Input.** The agent reads only final lines of the meeting being recorded, in batches, plus the project's Markdown context. Live words are not sent.
-- **Runtime.** One `omp --mode rpc` process per recorded meeting, using the user's own OMP setup: providers, model roles, logins, rules, hooks and MCP servers. Sufflor stores no credentials.
+- **Runtime.** One `omp --mode rpc` process per recorded meeting, using the user's own OMP setup: providers, model roles, logins, rules, hooks and MCP servers. Sufflor stores no credentials. The main agent runs on `anthropic/claude-sonnet-5-5` unless the panel picks another model ([ADR-003](../decisions/ADR-003-agent-runtime.md) has the spike timings).
 - **Limits.**
   - Sufflor writes the overlay `<Sufflor data>/agent/omp-readonly.yml` at every start. It denies by name every tool that is not read-only, allows `task` and the MCP tools listed in `<Sufflor data>/agent/mcp-allow.txt`, and turns off background jobs. Names matter: OMP runs subagents in `yolo` mode, where only explicit denies hold.
   - Reads are not confined to the project's repositories, and `read` can fetch public URLs.
 - **Stop.** Ending the recording aborts the turn and ends the process; late results are dropped.
 - **Trace.** The per-card trace is built from OMP's execution events (`tool_execution_*`, `subagent_event`), not from model prose.
 - **Failure.** A slow or failed agent, or a missing `omp`, never blocks the transcript.
+- **Replay.** `YOGURT_AGENT_REPLAY=<fixture.json>` feeds a fixture transcript instead of speech; with `YOGURT_FAKE=1`, `YOGURT_AGENT_FAKE_FRAMES=<omp-frames.json>` replays recorded OMP frames instead of starting `omp`.
 
 ## Measurements behind the design
 

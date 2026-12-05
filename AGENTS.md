@@ -28,6 +28,7 @@ pnpm --filter @yogurt/app typecheck
 CI=1 pnpm -C app e2e                     # builds natives and app, then Playwright (several minutes)
 node scripts/rebrand.mjs --check         # exit 0 = rebrand complete
 node --test scripts/rebrand.test.mjs     # rebrand rule tests
+SUFFLOR_LIVE_OMP=1 pnpm -C app exec vitest run test/agentOmp.live.test.ts test/agentReplay.live.test.ts   # real-model agent tests; need omp installed and logged in
 cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-mac.sh   # signed local Mac build
 ```
 

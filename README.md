@@ -2,7 +2,7 @@
 
 The prompter for your engineering meetings.
 
-Today Sufflor is the private meeting notes app it was forked from, under a new name: it records your microphone and call audio with no bot in the call, then transcribes and summarizes on your computer. Next come agent features that follow a meeting as it happens and answer from your own code, with every source cited.
+Today Sufflor is the private meeting notes app it was forked from, under a new name: it records your microphone and call audio with no bot in the call, then transcribes and summarizes on your computer. A meeting agent follows the call as it happens and suggests what to say from your own code, with every source cited; it runs on your installed [Oh My Pi](https://github.com/can1357/oh-my-pi) and its models.
 
 Sufflor is a fork of [Yogurt](https://github.com/FrigadeHQ/yogurt) by Frigade, used under the MIT License. <!-- rebrand:keep -->
 
