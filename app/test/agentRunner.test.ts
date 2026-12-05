@@ -9,7 +9,7 @@ const repo = realpathSync.native(join(__dirname, 'fixtures/agent/repo-revenue'))
 const project: Project = { name: 'Demo', markdown: '# Demo', repos: [repo] }
 const M = 'm1'
 const line = (text: string, endMs = 1000): Line => ({ meetingId: M, startMs: endMs - 500, endMs, speaker: 'Ann', track: 'them', text })
-const decision = (o: Record<string, unknown> = {}) => '```json\n' + JSON.stringify({ action: 'card', update: null, topic: 'Slicer', question: null, explanation: 'Date and product only.', say: 'It has no region filter.', sources: [{ path: 'reports/Slicer.ts', line: 6 }], grounded: true, ...o }) + '\n```'
+const decision = (o: Record<string, unknown> = {}) => '```json\n' + JSON.stringify({ action: 'card', update: null, topic: 'Slicer', question: null, say: 'It has no region filter.', sources: [{ path: 'reports/Slicer.ts', line: 6 }], grounded: true, ...o }) + '\n```'
 const reply = (text: string, status = 'completed', error?: { message: string }): Frame[] => [
   { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }] } },
   { type: 'prompt_result', id: 'x', status, ...(error ? { error } : {}) },

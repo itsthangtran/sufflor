@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Frame } from './omp'
 import type { AgentSession } from './runner'
 
-const DECISION = '```json\n{"action":"card","update":null,"topic":"Revenue slicer","question":"Can the slicer filter by region?","quote":"Can it filter by region?","explanation":"The slicer filters by date range and product only; region is filtered in the revenue API query.","say":"The slicer can\'t filter by region today; that filter lives in the revenue API.","sources":[{"path":"reports/Slicer.ts","line":6},{"path":"api/revenue.ts","line":7}],"grounded":true}\n```'
+const DECISION = '```json\n{"action":"card","update":null,"topic":"Revenue slicer","question":"Can the slicer filter by region?","quote":"Can it filter by region?","say":"The slicer can\'t filter by region today; that filter lives in the revenue API.","sources":[{"path":"reports/Slicer.ts","line":6},{"path":"api/revenue.ts","line":7}],"grounded":true}\n```'
 
 /** fake mode only: a turn replays recorded OMP frames, then answers with a fixed card */
 export function fakeSession(framesFile: string, repos: string[]): AgentSession {

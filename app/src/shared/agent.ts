@@ -21,10 +21,9 @@ export type Card = {
   meetingId: string
   topic: string
   question: string | null
-  explanation: string
   say: string
   sources: Source[]
-  /** false: no source backs the explanation, the panel labels it as an assumption */
+  /** false: no source in the code backs the answer; the card shows a warning */
   grounded: boolean
   createdAt: number
   updatedAt: number

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import type { Source } from '../../shared/agent'
 
-export type Draft = { update: string | null; topic: string; question: string | null; quote: string | null; explanation: string; say: string; sources: Source[]; grounded: boolean }
+export type Draft = { update: string | null; topic: string; question: string | null; quote: string | null; say: string; sources: Source[]; grounded: boolean }
 
 /** the repo that contains path, comparing real paths; null when the file is missing or outside every repo */
 export function insideRepos(path: string, repos: string[]): string | null {
@@ -17,6 +17,20 @@ export function insideRepos(path: string, repos: string[]): string | null {
 }
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+
+export type Intent = { update: string | null; topic: string; quote: string | null; say: string }
+
+/** the main agent's INTENT line, written before it calls the task tool; null when the text has none or it is unreadable */
+export function parseIntent(reply: string): Intent | null {
+  const m = /^INTENT\s+(\{.*\})\s*$/m.exec(reply)
+  if (!m) return null
+  let d: Record<string, unknown>
+  try { d = JSON.parse(m[1]) } catch { return null }
+  const topic = text(d.topic, 80)
+  const say = text(d.say, 300)
+  if (!topic || !say) return null
+  return { update: typeof d.update === 'string' ? d.update : null, topic, quote: text(d.quote, 300) || null, say }
+}
 
 /** up to 3 lines either side of `line`, each cut to 200 characters; undefined for big or missing files or a line past the end */
 export function readSnippet(file: string, line: number): { start: number; lines: string[] } | undefined {
@@ -39,9 +53,8 @@ export function parseDecision(reply: string, repos: string[]): { action: 'none';
   try { d = JSON.parse(raw) } catch { return { action: 'none', error: 'unreadable decision' } }
   if (d?.action !== 'card') return { action: 'none' }
   const topic = text(d.topic, 80)
-  const explanation = text(d.explanation, 700)
   const say = text(d.say, 300)
-  if (!topic || !explanation || !say) return { action: 'none', error: 'incomplete card' }
+  if (!topic || !say) return { action: 'none', error: 'incomplete card' }
   const sources: Source[] = []
   for (const s of Array.isArray(d.sources) ? d.sources : []) {
     if (sources.length >= 6) break
@@ -60,7 +73,6 @@ export function parseDecision(reply: string, repos: string[]): { action: 'none';
       topic,
       question: typeof d.question === 'string' ? d.question.slice(0, 300) : null,
       quote: text(d.quote, 300) || null,
-      explanation,
       say,
       sources,
       grounded: d.grounded === true && sources.length > 0,

@@ -1,10 +1,10 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { parseDecision, readSnippet } from '../src/main/agent/decision'
+import { parseDecision, parseIntent, readSnippet } from '../src/main/agent/decision'
 
 const repos = ['repo-revenue', 'repo-inventory'].map((r) => realpathSync.native(join(__dirname, 'fixtures/agent', r)))
-const card = (o: Record<string, unknown> = {}) => JSON.stringify({ action: 'card', update: null, topic: 'Slicer', question: null, explanation: 'It filters by date.', say: 'The slicer has no region filter.', sources: [{ path: 'reports/Slicer.ts', line: 6 }], grounded: true, ...o })
+const card = (o: Record<string, unknown> = {}) => JSON.stringify({ action: 'card', update: null, topic: 'Slicer', question: null, say: 'The slicer has no region filter.', sources: [{ path: 'reports/Slicer.ts', line: 6 }], grounded: true, ...o })
 
 it('reads a fenced json card', () => {
   expect(parseDecision('Looked it up.\n```json\n' + card() + '\n```', repos)).toMatchObject({ action: 'card', draft: { topic: 'Slicer', grounded: true } })
@@ -42,9 +42,9 @@ it('marks a card without a valid source as not grounded', () => {
   expect(parseDecision(card({ sources: [{ path: 'nope.ts', line: 1 }] }), repos)).toMatchObject({ draft: { sources: [], grounded: false } })
 })
 
-it('cuts a long explanation to 700 characters', () => {
-  const r = parseDecision(card({ explanation: 'x'.repeat(2000) }), repos)
-  expect(r.action === 'card' && r.draft.explanation.length).toBe(700)
+it('cuts a long say to 300 characters', () => {
+  const r = parseDecision(card({ say: 'x'.repeat(2000) }), repos)
+  expect(r.action === 'card' && r.draft.say.length).toBe(300)
 })
 
 it('captures the code around a source line', () => {
@@ -62,4 +62,17 @@ it('reads the quote, or null when empty', () => {
 
 it('reads no snippet past the end of the file', () => {
   expect(readSnippet(join(repos[0], 'reports/Slicer.ts'), 500)).toBeUndefined()
+})
+
+it('reads the INTENT line before a tool call', () => {
+  expect(parseIntent('Checking.\nINTENT {"update":null,"topic":"Slicer","quote":"filter by region","say":"Let me check."}'))
+    .toEqual({ update: null, topic: 'Slicer', quote: 'filter by region', say: 'Let me check.' })
+})
+
+it('reads no intent from a reply without the line', () => {
+  expect(parseIntent('```json\n{"action":"none"}\n```')).toBeNull()
+})
+
+it('reads no intent without a holding sentence', () => {
+  expect(parseIntent('INTENT {"topic":"Slicer","say":""}')).toBeNull()
 })

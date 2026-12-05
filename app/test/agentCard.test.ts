@@ -6,7 +6,7 @@ import { AgentLive } from '../src/renderer/src/agent/AgentLive'
 import type { Card } from '../src/shared/agent'
 
 const base: Card = {
-  id: 'c1', meetingId: 'm1', topic: 'Revenue slicer', question: 'Can the slicer filter by region?', explanation: 'Date and product only.', say: 'It has no region filter.',
+  id: 'c1', meetingId: 'm1', topic: 'Revenue slicer', question: 'Can the slicer filter by region?', say: 'It has no region filter.',
   sources: [{ path: 'repo-revenue/reports/Slicer.ts', line: 6, snippet: { start: 3, lines: ['', 'export type S = {}', '', 'export function applySlicer() {'] }, via: 'Read repo-revenue/reports/Slicer.ts' }],
   grounded: true, createdAt: 0, updatedAt: 0, latencyMs: 14000,
   trace: [{ id: 't', at: 0, kind: 'tool', label: 'Read repo-revenue/reports/Slicer.ts' }],

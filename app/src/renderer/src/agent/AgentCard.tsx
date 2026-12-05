@@ -71,8 +71,6 @@ export function AgentCard({ card, onTrace, tracing, onRate }: {
         <div className="flex flex-col gap-1">
           <span className="text-[11px] text-muted">You could say</span>
           <div ref={say} data-testid="agent-card-say" className="agent-card-say text-[13px]">{card.say}</div>
-          <span className="text-[11px] text-muted">Explanation</span>
-          <p data-testid="agent-card-explanation" className="text-[13px]">{card.explanation}</p>
           {!card.grounded && <p data-testid="agent-card-ungrounded" className="agent-card-warning text-[12px]">Assumption: no source in the code backs this</p>}
           {card.sources.length > 0 && <span className="text-[11px] text-muted">Sources</span>}
           {card.sources.map((s, i) => (
