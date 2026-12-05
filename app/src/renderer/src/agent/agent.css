@@ -14,3 +14,20 @@
 .agent-live-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); }
 .agent-live-tool { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .agent-unread { margin-inline-start: 6px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--color-accent); color: var(--color-float); font-size: 10px; line-height: 16px; text-align: center; display: inline-block; }
+.agent-run-rows { display: flex; flex-direction: column; gap: 2px; font-family: ui-monospace, monospace; font-size: 11px; }
+.agent-run-row { text-align: start; color: var(--color-muted); padding: 1px 0; border: 0; background: none; cursor: pointer; }
+.agent-run-row:hover, .agent-run-row:focus-visible { color: var(--color-ink); }
+.agent-tab-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.agent-tab[data-session-open="true"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 42%); align-items: start; column-gap: 16px; }
+.agent-page-width:has(.agent-tab[data-session-open="true"]) { max-width: 1280px; }
+.agent-session { position: sticky; top: 0; max-height: calc(100vh - 220px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-float); font-size: 12px; }
+.agent-session-caption { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted); }
+.agent-session-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-session-thinking { font-style: italic; color: var(--color-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-session-call { font-family: ui-monospace, monospace; font-size: 11px; overflow-wrap: anywhere; }
+.agent-session-result summary { cursor: pointer; color: var(--color-muted); font-family: ui-monospace, monospace; font-size: 11px; }
+.agent-session-result pre { font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; padding: 6px; border: 1px solid var(--color-line); border-radius: 6px; }
+@media (max-width: 900px) {
+  .agent-tab[data-session-open="true"] { display: flex; }
+  .agent-session { position: fixed; top: 80px; bottom: 16px; inset-inline-end: 16px; width: min(420px, calc(100vw - 32px)); max-height: none; z-index: 20; }
+}

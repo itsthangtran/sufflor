@@ -514,7 +514,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
             } id={id} processing={transcribing} replacing={!!m.transcriptionAgain} recording={recording} active={primary === 'transcript'} inline toolbar={transcriptToolbar} focus={at?.ms != null ? { ...at, ms: at.ms } : undefined} />
           </section>}
           {agentTab.available && <section hidden={primary !== 'agent'} id="note-agent-panel" role="tabpanel" aria-labelledby="note-agent-tab" className="note-content overflow-y-auto">
-            <div className="note-page-width"><AgentTab meetingId={id} /></div>
+            <div className="note-page-width agent-page-width"><AgentTab meetingId={id} /></div>
           </section>}
           </div>
         </div>

@@ -45,27 +45,56 @@ const agentEnv = {
 
 test.afterEach(async () => { await app?.close(); app = undefined })
 
-test('opens the Agent tab and shows live work, then an evidence card', async () => {
+/** the first turn's card in this stage, pinned by its id: every fake turn adds a card, and newer cards move to the top */
+const pinCard = async (page: Page, stage: 'checking' | 'answered') => {
+  const first = page.locator(`[data-testid="agent-card"][data-stage="${stage}"]`, { hasText: 'filter by region' }).first()
+  await expect(first).toBeVisible({ timeout: 30_000 })
+  return page.locator(`[data-testid="agent-card"][data-card-id="${await first.getAttribute('data-card-id')}"]`)
+}
+
+test('opens the Agent tab, shows what was asked, then the answer', async () => {
   const { app, page } = await launch(agentEnv, seedProject)
   await start(app, page)
   await expect(page.getByTestId('note-agent-tab')).toHaveAttribute('aria-selected', 'true')
-  // fake mode drops the assistant message_end frames, so the turn's model is not asserted
-  await expect(page.getByTestId('agent-live-scout').first()).toBeVisible({ timeout: 20_000 })
-  const card = page.getByTestId('agent-card').first()
-  await expect(card).toBeVisible({ timeout: 30_000 })
+  const card = await pinCard(page, 'checking')
+  await expect(card.getByTestId('agent-card-say')).toContainText('let me check')
+  await expect(card).toHaveAttribute('data-stage', 'answered', { timeout: 30_000 })
   await expect(card.getByTestId('agent-card-say')).toContainText('region')
   await expect(card.getByTestId('agent-heard-quote')).toHaveText('Can it filter by region?')
-  await expect(card.getByTestId('agent-card-steps')).toBeVisible()
-  await card.getByTestId('agent-card-source').filter({ hasText: 'repo-revenue/reports/Slicer.ts:6' }).click()
-  await expect(card.getByTestId('agent-source-snippet')).toContainText('applySlicer')
+  expect(await card.getByTestId('agent-run-row').count()).toBeGreaterThanOrEqual(2)
   await page.screenshot({ path: test.info().outputPath('agent-tab.png') })
+})
+
+test('opens a scout session from a card', async () => {
+  const { app, page } = await launch(agentEnv, seedProject)
+  await start(app, page)
+  const card = await pinCard(page, 'answered')
+  await card.locator('[data-testid="agent-run-row"][data-session="RevenueSlicerScout"]').click()
+  const pane = page.getByTestId('agent-session')
+  await expect(pane).toBeVisible()
+  await expect(pane).toContainText('Task')
+  await expect(pane.getByTestId('agent-session-call')).not.toHaveCount(0)
+  await expect(pane.getByTestId('agent-session-result')).not.toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('agent-session.png') })
+  await page.getByTestId('agent-session-close').click()
+  await expect(pane).toHaveCount(0)
+})
+
+test('opens a running scout from the live rows', async () => {
+  const { app, page } = await launch(agentEnv, seedProject)
+  await start(app, page)
+  const row = page.getByTestId('agent-live').locator('[data-testid="agent-run-row"][data-session="RevenueSlicerScout"]')
+  await expect(row).toBeVisible({ timeout: 20_000 })
+  await row.click()
+  // the pane stays open after the turn ends and then reads the saved card
+  await expect(page.getByTestId('agent-live')).toHaveCount(0, { timeout: 20_000 })
+  await expect(page.getByTestId('agent-session')).toContainText('Task')
 })
 
 test('keeps a rating in the saved cards', async () => {
   const { app, page, userData } = await launch(agentEnv, seedProject)
   await start(app, page)
-  const card = page.getByTestId('agent-card').first()
-  await expect(card).toBeVisible({ timeout: 30_000 })
+  const card = await pinCard(page, 'answered')
   await card.getByTestId('agent-rate-wrong').click()
   await card.getByTestId('agent-rate-reason').fill('old code')
   await card.getByTestId('agent-rate-save').click()
@@ -83,19 +112,6 @@ test('counts cards that arrive on another tab', async () => {
   await expect(page.getByTestId('note-agent-unread')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('note-agent-tab').click()
   await expect(page.getByTestId('note-agent-unread')).toHaveCount(0)
-})
-
-test('opens the trace branch of a card', async () => {
-  const { app, page } = await launch(agentEnv, seedProject)
-  await start(app, page)
-  const card = page.getByTestId('agent-card').first()
-  await expect(card).toBeVisible({ timeout: 30_000 })
-  await card.getByTestId('agent-card-trace').click()
-  const trace = page.getByTestId('agent-trace')
-  await expect(trace).toBeVisible()
-  const steps = trace.getByTestId('agent-trace-step')
-  expect(await steps.count()).toBeGreaterThanOrEqual(2)
-  await expect(trace.getByTestId('agent-trace-link')).toHaveCount(await steps.count())
 })
 
 test('has no Agent tab in fake mode without a project', async () => {

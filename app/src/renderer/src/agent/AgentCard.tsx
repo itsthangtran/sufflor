@@ -1,6 +1,7 @@
 // shortcut: English only; move to t() and add every locale table when the agent ships
 import { type ReactNode, useState } from 'react'
 import type { Card, Line } from '../../../shared/agent'
+import { RunRows } from './AgentLive'
 
 const clock = (ms: number) => {
   const s = Math.floor(ms / 1000)
@@ -9,7 +10,7 @@ const clock = (ms: number) => {
 const who = (l: Line) => (l.track === 'me' ? 'Me' : l.speaker ?? 'Them')
 
 /** one prompt: what was asked, the line to say, and a rating once it is answered */
-export function AgentCard({ card, onRate }: { card: Card; onRate: (rating: 'useful' | 'wrong', reason: string | null) => void }) {
+export function AgentCard({ card, onRate, onOpen }: { card: Card; onRate: (rating: 'useful' | 'wrong', reason: string | null) => void; onOpen: (sessionId: string) => void }) {
   const [wrong, setWrong] = useState(false)
   const [reason, setReason] = useState(card.reason ?? '')
   const stage = card.stage ?? 'answered'
@@ -37,6 +38,7 @@ export function AgentCard({ card, onRate }: { card: Card; onRate: (rating: 'usef
       </div>
       <div data-testid="agent-card-say" className="agent-card-say text-[15px]">{card.say}</div>
       {stage === 'answered' && !card.grounded && <p data-testid="agent-card-ungrounded" className="agent-card-warning text-[12px]">Assumption: no source in the code backs this</p>}
+      {card.run && <RunRows run={card.run} seconds={Math.max(0, Math.round((card.updatedAt - card.run.startedAt) / 1000))} onOpen={onOpen} />}
       {stage === 'answered' && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">

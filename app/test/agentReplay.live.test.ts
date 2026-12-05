@@ -25,7 +25,6 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('agent replay, live', () =
     let lastEventAt = Date.now()
     const agent = createAgent({
       open: (p) => openReadonly({ bin, repos: p.repos, overlayFile: join(userData, 'overlay.yml'), promptFile: writePromptFile(userData), allow: [], deny: [] }),
-      windowMs: 2000,
       save: () => {},
       emit: (e) => {
         events.push(e)
@@ -57,5 +56,8 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('agent replay, live', () =
     const quoted = cards.filter((c) => c.quote).length
     console.log(`QUOTES ${quoted}/${cards.length}`)
     expect(quoted, 'at least one card quotes the meeting verbatim').toBeGreaterThanOrEqual(1)
+    const intents = new Set(events.flatMap((e) => (e.t === 'card' && e.card.stage === 'checking' ? [e.card.id] : [])))
+    console.log(`INTENTS ${intents.size}/${cards.length}`)
+    expect(intents.size, 'at least one card showed what was asked before the scouts answered').toBeGreaterThanOrEqual(1)
   }, 300_000)
 })
