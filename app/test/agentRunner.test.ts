@@ -1,0 +1,237 @@
+import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentEvent, Card, Line, Project } from '../src/shared/agent'
+import type { Frame } from '../src/main/agent/omp'
+import { type AgentSession, createAgent } from '../src/main/agent/runner'
+
+const repo = realpathSync.native(join(__dirname, 'fixtures/agent/repo-revenue'))
+const project: Project = { name: 'Demo', markdown: '# Demo', repos: [repo] }
+const M = 'm1'
+const line = (text: string, endMs = 1000): Line => ({ meetingId: M, startMs: endMs - 500, endMs, speaker: 'Ann', track: 'them', text })
+const decision = (o: Record<string, unknown> = {}) => '```json\n' + JSON.stringify({ action: 'card', update: null, topic: 'Slicer', question: null, explanation: 'Date and product only.', say: 'It has no region filter.', sources: [{ path: 'reports/Slicer.ts', line: 6 }], grounded: true, ...o }) + '\n```'
+const reply = (text: string, status = 'completed', error?: { message: string }): Frame[] => [
+  { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }] } },
+  { type: 'prompt_result', id: 'x', status, ...(error ? { error } : {}) },
+]
+
+/** a session whose prompts answer from a queue; a Promise entry waits for the test to resolve it */
+function fake() {
+  const prompts: string[] = []
+  const answers: (Frame[] | Promise<Frame[]> | Error)[] = []
+  const s = {
+    async *prompt(message: string) {
+      prompts.push(message)
+      const a = answers.shift() ?? reply('```json\n{"action":"none"}\n```')
+      if (a instanceof Error) throw a
+      yield* await a
+    },
+    abort: vi.fn(() => {}),
+    close: vi.fn(async () => {}),
+  } satisfies AgentSession
+  return { s, prompts, answers }
+}
+// the app's TS lib predates Promise.withResolvers
+const deferred = <T>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r }); return { promise, resolve } }
+
+let events: AgentEvent[]
+let clock: number
+beforeEach(() => { vi.useFakeTimers(); events = []; clock = 0 })
+afterEach(() => { vi.useRealTimers() })
+
+const setup = (open?: () => Promise<AgentSession>) => {
+  const f = fake()
+  const opened = { n: 0 }
+  const saved: Card[][] = []
+  let ids = 0
+  const agent = createAgent({
+    open: async () => { opened.n++; return open ? open() : f.s },
+    emit: (e) => events.push(e),
+    save: (_, cards) => saved.push(cards),
+    now: () => clock,
+    windowMs: 5000,
+    newId: () => `c${++ids}`,
+  })
+  agent.start(M, project, 0)
+  return { agent, f, opened, saved }
+}
+const statuses = () => events.flatMap((e) => (e.t === 'status' ? [e.status] : []))
+const cards = () => events.flatMap((e) => (e.t === 'card' ? [e.card] : []))
+const batch = async (agent: ReturnType<typeof createAgent>, ...texts: string[]) => {
+  for (const t of texts) agent.final(line(t))
+  await vi.advanceTimersByTimeAsync(5000)
+}
+
+it('batches lines into one prompt with the project context', async () => {
+  const { agent, f } = setup()
+  agent.final(line('one'))
+  await vi.advanceTimersByTimeAsync(300)
+  agent.final(line('two'))
+  await vi.advanceTimersByTimeAsync(300)
+  agent.final(line('three'))
+  await vi.advanceTimersByTimeAsync(4400)
+  expect(f.prompts).toHaveLength(1)
+  expect(f.prompts[0]).toContain('## Project context')
+  expect(f.prompts[0].split('## New lines')[1]).toMatch(/one[\s\S]*two[\s\S]*three/)
+})
+
+it('opens once and sends the context once', async () => {
+  const { agent, f, opened } = setup()
+  await batch(agent, 'a')
+  await batch(agent, 'b')
+  expect(opened.n).toBe(1)
+  expect(f.prompts[1]).not.toContain('## Project context')
+})
+
+it('creates a card with a resolved source', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision()))
+  await batch(agent, 'does the slicer filter by region?')
+  expect(cards()).toHaveLength(1)
+  expect(cards()[0]).toMatchObject({ id: 'c1', grounded: true, sources: [{ path: 'repo-revenue/reports/Slicer.ts', line: 6 }] })
+})
+
+it('updates a card by id', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision()), reply(decision({ update: 'c1', say: 'Region is filtered in the API.' })))
+  await batch(agent, 'a')
+  await batch(agent, 'b')
+  expect(agent.cards(M)).toHaveLength(1)
+  expect(agent.cards(M)[0].say).toBe('Region is filtered in the API.')
+})
+
+it('stays silent on none', async () => {
+  const { agent } = setup()
+  await batch(agent, 'hello')
+  expect(cards()).toEqual([])
+  expect(statuses()).toEqual(['idle', 'thinking', 'idle'])
+})
+
+it('keeps a tool-call-only message from erasing the decision', async () => {
+  const { agent, f } = setup()
+  f.answers.push([...reply(decision()).slice(0, 1), { type: 'message_end', message: { role: 'assistant', content: [{ type: 'toolCall' }] } }, reply('')[1]])
+  await batch(agent, 'a')
+  expect(cards()).toHaveLength(1)
+})
+
+it('runs one turn at a time', async () => {
+  const { agent, f } = setup()
+  const d = deferred<Frame[]>()
+  f.answers.push(d.promise)
+  await batch(agent, 'first')
+  agent.final(line('second'))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(f.prompts).toHaveLength(1)
+  d.resolve(reply('```json\n{"action":"none"}\n```'))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(f.prompts).toHaveLength(2)
+  expect(f.prompts[1]).toContain('second')
+  expect(f.prompts[1]).not.toContain('first')
+})
+
+it('drops a late result after stop', async () => {
+  const { agent, f, saved } = setup()
+  const d = deferred<Frame[]>()
+  f.answers.push(d.promise)
+  await batch(agent, 'a')
+  await agent.stop(M)
+  d.resolve(reply(decision()))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(cards()).toEqual([])
+  expect(statuses().at(-1)).toBe('stopped')
+  expect(f.s.abort).toHaveBeenCalled()
+  expect(f.s.close).toHaveBeenCalled()
+  expect(saved).toEqual([[]])
+})
+
+it('ignores lines after stop', async () => {
+  const { agent, f } = setup()
+  await agent.stop(M)
+  await batch(agent, 'late')
+  expect(f.prompts).toEqual([])
+})
+
+it('reports a failed turn without going idle', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply('', 'error', { message: 'quota' }))
+  await batch(agent, 'a')
+  const last = events.at(-1)
+  expect(last).toMatchObject({ t: 'status', status: 'error' })
+  expect(last?.t === 'status' && last.message).toContain('quota')
+})
+
+it('retries opening after a failure', async () => {
+  const f = fake()
+  let fail = true
+  const { agent, opened } = setup(async () => { if (fail) { fail = false; throw new Error('no omp') } return f.s })
+  await batch(agent, 'a')
+  expect(statuses()).toContain('error')
+  await batch(agent, 'b')
+  expect(opened.n).toBe(2)
+  expect(f.prompts).toHaveLength(1)
+})
+
+it('reopens with the project context after the session crashes', async () => {
+  const { agent, f, opened } = setup()
+  f.answers.push(new Error('omp exited'))
+  await batch(agent, 'a')
+  expect(statuses().at(-1)).toBe('error')
+  expect(f.s.close).toHaveBeenCalled()
+  await batch(agent, 'b')
+  expect(opened.n).toBe(2)
+  expect(f.prompts[1]).toContain('## Project context')
+})
+
+it('measures latency from the end of the newest line', async () => {
+  const f = fake()
+  const agent = createAgent({ open: async () => f.s, emit: (e) => events.push(e), save: () => {}, now: () => clock, newId: () => 'c' })
+  agent.start(M, project, 1000)
+  f.answers.push(reply(decision()))
+  agent.final(line('a', 4000))
+  clock = 9000
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(cards()[0].latencyMs).toBe(4000)
+})
+
+it('stops an unknown meeting quietly', async () => {
+  const agent = createAgent({ open: async () => fake().s, emit: (e) => events.push(e), save: () => {} })
+  await agent.stop('unknown')
+  expect(events).toEqual([])
+})
+
+it('treats a prompt the agent did not run as no card', async () => {
+  const { agent, f } = setup()
+  f.answers.push([])
+  await batch(agent, 'a')
+  expect(statuses()).toEqual(['idle', 'thinking', 'idle'])
+})
+
+it('closes a session that finishes opening after stop', async () => {
+  const f = fake()
+  const d = deferred<AgentSession>()
+  const { agent } = setup(() => d.promise)
+  await batch(agent, 'a')
+  await agent.stop(M)
+  d.resolve(f.s)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(f.s.close).toHaveBeenCalled()
+  expect(f.prompts).toEqual([])
+  expect(statuses().at(-1)).toBe('stopped')
+})
+
+it('restarting a meeting mid-turn drops the old turn and starts fresh', async () => {
+  const { agent, f, opened } = setup()
+  const d = deferred<Frame[]>()
+  f.answers.push(d.promise)
+  await batch(agent, 'old')
+  agent.start(M, project, 0)
+  d.resolve(reply(decision()))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cards()).toEqual([])
+  expect(f.s.close).toHaveBeenCalled()
+  f.answers.push(reply(decision()))
+  await batch(agent, 'new')
+  expect(opened.n).toBe(2)
+  expect(cards()).toHaveLength(1)
+  expect(f.prompts.at(-1)).toContain('## Project context')
+})

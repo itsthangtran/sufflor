@@ -1,0 +1,56 @@
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, isAbsolute, join, relative } from 'node:path'
+import type { Source } from '../../shared/agent'
+
+export type Draft = { update: string | null; topic: string; question: string | null; explanation: string; say: string; sources: Source[]; grounded: boolean }
+
+/** the repo that contains path, comparing real paths; null when the file is missing or outside every repo */
+export function insideRepos(path: string, repos: string[]): string | null {
+  let real: string
+  try { real = realpathSync.native(path) } catch { return null }
+  for (const repo of repos) {
+    let r: string
+    try { r = realpathSync.native(repo) } catch { continue }
+    if (real === r || real.startsWith(r + '/')) return repo
+  }
+  return null
+}
+
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+
+/** the main agent's final answer: the last json block, or the last bare {"action"…} object */
+export function parseDecision(reply: string, repos: string[]): { action: 'none'; error?: string } | { action: 'card'; draft: Draft } {
+  const fenced = [...reply.matchAll(/```json\s*\n([\s\S]*?)```/g)].pop()?.[1]
+  const bare = [...reply.matchAll(/\{\s*"action"/g)].pop()
+  const raw = fenced ?? (bare ? reply.slice(bare.index) : null)
+  if (raw == null) return { action: 'none', error: 'no decision' }
+  let d: Record<string, unknown>
+  try { d = JSON.parse(raw) } catch { return { action: 'none', error: 'unreadable decision' } }
+  if (d?.action !== 'card') return { action: 'none' }
+  const topic = text(d.topic, 80)
+  const explanation = text(d.explanation, 700)
+  const say = text(d.say, 300)
+  if (!topic || !explanation || !say) return { action: 'none', error: 'incomplete card' }
+  const sources: Source[] = []
+  for (const s of Array.isArray(d.sources) ? d.sources : []) {
+    if (sources.length >= 6) break
+    if (typeof s?.path !== 'string' || !Number.isInteger(s.line) || s.line < 1) continue
+    const p = s.path.replace(/:\d+(-\d+)?$/, '')
+    const resolved = isAbsolute(p) ? p : repos.map((r) => join(r, p)).find((c) => existsSync(c))
+    const repo = resolved ? insideRepos(resolved, repos) : null
+    if (!resolved || !repo) continue
+    sources.push({ path: basename(repo) + '/' + relative(realpathSync.native(repo), realpathSync.native(resolved)), line: s.line })
+  }
+  return {
+    action: 'card',
+    draft: {
+      update: typeof d.update === 'string' ? d.update : null,
+      topic,
+      question: typeof d.question === 'string' ? d.question.slice(0, 300) : null,
+      explanation,
+      say,
+      sources,
+      grounded: d.grounded === true && sources.length > 0,
+    },
+  }
+}

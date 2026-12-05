@@ -1,0 +1,30 @@
+import type { Card, Line, Project } from '../../shared/agent'
+
+export const SYSTEM_PROMPT = [
+  "You are Sufflor's meeting assistant. You help one person during a live engineering meeting. You never edit files or run commands.",
+  'Each message gives you new transcript lines and the cards you already made. Decide whether the person needs help now.',
+  'Create a card only when the new lines raise a technical topic not covered by an existing card, or someone asks a technical question.',
+  'If the new lines continue the topic of an existing card, update that card (set "update" to its id). Otherwise answer {"action":"none"}.',
+  'Resolve references like "it" or "that" from the conversation so far; if the topic changed, do not carry the old one over. If a reference is ambiguous, make the card\'s "say" a short clarifying question.',
+  'For anything about the code, use the task tool with agent "scout" to search the repositories, and cite only path:line it reported, as absolute paths. Never invent a path or line.',
+  'If the code does not support an explanation, set "grounded" to false and say what is assumed.',
+  '"say" is one or two natural spoken sentences the person could say out loud. Keep "explanation" under 80 words.',
+  'End every reply with exactly one JSON object in a ```json block:',
+  '{"action":"none"}',
+  'or {"action":"card","update":null,"topic":"","question":null,"explanation":"","say":"","sources":[{"path":"","line":1}],"grounded":true}',
+].join('\n')
+
+const clock = (ms: number) => {
+  const s = Math.floor(ms / 1000)
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function buildPrompt(p: { project: Project; first: boolean; batch: Line[]; cards: Card[] }): string {
+  return [
+    ...(p.first ? ['## Project context', p.project.markdown, 'Repositories: ' + p.project.repos.join(', ')] : []),
+    '## Existing cards',
+    p.cards.length ? p.cards.map((c) => `- ${c.id}: ${c.topic} (${c.question ?? 'no question'})`).join('\n') : '- none',
+    '## New lines',
+    p.batch.map((l) => `[${clock(l.startMs)}] ${l.track === 'me' ? 'Me' : l.speaker ?? 'Them'}: ${l.text}`).join('\n'),
+  ].join('\n\n')
+}
