@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentEvent, Card, Line, Project, TraceStep, TurnActivity } from '../../shared/agent'
+import type { AgentEvent, Card, Line, Project, Session, TurnActivity } from '../../shared/agent'
 import { type Intent, parseDecision, parseIntent } from './decision'
 import type { Frame } from './omp'
 import { buildPrompt } from './prompt'
-import { nextActivity, toSteps, withVia } from './trace'
+import { foldSession, nextActivity } from './trace'
 
 /** what the runner needs from OMP: phase 1's OmpSession satisfies it */
 export type AgentSession = { prompt(message: string): AsyncIterable<Frame>; abort(): void; close(): Promise<void> }
@@ -66,7 +66,7 @@ export function createAgent(d: AgentDeps) {
       delete existing.reason
       card = existing
     } else {
-      card = { id: newId(), meetingId: s.id, question: null, sources: [], grounded: false, createdAt: now(), latencyMs: 0, trace: [], ...fields }
+      card = { id: newId(), meetingId: s.id, question: null, sources: [], grounded: false, createdAt: now(), latencyMs: 0, ...fields }
       s.cards.push(card)
     }
     d.emit({ t: 'card', card: { ...card } })
@@ -93,7 +93,7 @@ export function createAgent(d: AgentDeps) {
       const text = buildPrompt({ project: s.project, first: s.first, batch, cards: s.cards })
       s.first = false
       const latency = () => now() - (s.startedAt + Math.max(...batch.map((l) => l.endMs)))
-      const trace: TraceStep[] = []
+      let sessions: Session[] = []
       let lastText = ''
       let result: Frame | undefined
       let activity: TurnActivity = { id: randomUUID(), startedAt: now(), model: null, toolCount: 0, costUsd: 0, scouts: [] }
@@ -102,9 +102,10 @@ export function createAgent(d: AgentDeps) {
       try {
         for await (const f of omp.prompt(text)) {
           if (s.stopped) return false
-          trace.push(...toSteps(f, now(), s.project.repos))
           const next = nextActivity(activity, f, s.project.repos)
           if (next) { activity = next; d.emit({ t: 'activity', meetingId: s.id, turn: activity }) }
+          const folded = foldSession(sessions, f)
+          if (folded) { sessions = folded; d.emit({ t: 'session', meetingId: s.id, turnId: activity.id, session: folded.at(-1)! }) }
           const m = f.message as { role?: string; content?: { type?: string; text?: string }[] } | undefined
           if (f.type === 'message_end' && m?.role === 'assistant') {
             const t = (m.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
@@ -113,7 +114,7 @@ export function createAgent(d: AgentDeps) {
           }
           if (f.type === 'prompt_result') result = f
         }
-      } finally { d.emit({ t: 'activity', meetingId: s.id, turn: null }) }
+      } finally { if (made) { made.run = activity; made.sessions = sessions } d.emit({ t: 'activity', meetingId: s.id, turn: null }) }
       fromSession = false
       if (s.stopped) return false
       if (!result) { unanswered(s, made); return false } // agentInvoked: false, the agent did not run; nothing to decide
@@ -128,7 +129,7 @@ export function createAgent(d: AgentDeps) {
       const { update, quote: said, ...draft } = decision.draft
       const heard = batch.slice(-4)
       const quote = verbatim(said, heard)
-      const fields = { ...draft, sources: withVia(draft.sources, trace), heard, quote }
+      const fields = { ...draft, heard, quote, run: activity, sessions }
       const latencyMs = latency()
       const named = update ? s.cards.find((c) => c.id === update) : undefined
       // the answer names another card than the INTENT line did: that card gets the answer, the checking one ends
@@ -136,7 +137,7 @@ export function createAgent(d: AgentDeps) {
       const existing = named && named !== made ? named : made ?? named
       let card: Card
       if (existing) {
-        Object.assign(existing, fields, { updatedAt: now(), trace, latencyMs })
+        Object.assign(existing, fields, { updatedAt: now(), latencyMs })
         // a rating judged the old text, not this one
         delete existing.rating
         delete existing.reason
@@ -144,7 +145,7 @@ export function createAgent(d: AgentDeps) {
         backup.delete(existing.id)
         card = existing
       } else {
-        card = { id: newId(), meetingId: s.id, ...fields, createdAt: now(), updatedAt: now(), latencyMs, trace }
+        card = { id: newId(), meetingId: s.id, ...fields, createdAt: now(), updatedAt: now(), latencyMs }
         s.cards.push(card)
       }
       d.emit({ t: 'card', card: { ...card } })

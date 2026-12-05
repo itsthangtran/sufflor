@@ -4,17 +4,7 @@ export const DEFAULT_MODEL = 'anthropic/claude-sonnet-5-5'
 /** one final transcript line, as the ASR pipeline saves it (times are ms from the meeting's start) */
 export type Line = { meetingId: string; startMs: number; endMs: number; speaker: string | null; track: 'me' | 'them'; text: string }
 
-/** one thing the agent did, from OMP's own events; parentId links a step to the call that caused it */
-export type TraceStep = { id: string; at: number; kind: 'run' | 'subagent' | 'tool' | 'result' | 'error'; label: string; parentId?: string }
-
-export type Source = {
-  path: string
-  line: number
-  /** the lines around `line` as the agent saw them when the card was made (start is 1-based) */
-  snippet?: { start: number; lines: string[] }
-  /** label of the trace step that found this file, e.g. "Read repo-revenue/reports/Slicer.ts" */
-  via?: string
-}
+export type Source = { path: string; line: number }
 
 export type Card = {
   id: string
@@ -29,7 +19,6 @@ export type Card = {
   updatedAt: number
   /** ms from the end of the newest line in the batch to the card, for the latency measurement */
   latencyMs: number
-  trace: TraceStep[]
   /** the final lines this card answers, newest last (at most 4) */
   heard?: Line[]
   /** words copied verbatim from `heard`, highlighted in the view; null when the model's quote was not found */
@@ -39,6 +28,10 @@ export type Card = {
   reason?: string
   /** absent: answered. "checking": the agent said what was asked and is looking it up. "unanswered": the turn ended without an answer */
   stage?: 'checking' | 'unanswered'
+  /** the turn that made or last updated the card: its main agent and scouts, for the rows under the card */
+  run?: TurnActivity
+  /** that turn's sessions, as the session pane shows them; text is cut to 8000 characters */
+  sessions?: Session[]
 }
 
 export type Project = { name: string; markdown: string; repos: string[] }
@@ -49,9 +42,16 @@ export type AgentStatus = 'idle' | 'thinking' | 'stopped' | 'error'
 export type ScoutActivity = { id: string; agent: string; model: string | null; status: string; tool: string | null; toolCount: number; costUsd: number; durationMs: number }
 /** the running turn: the main agent's model, its own tool calls and cost, and its scouts; id is the turn's unique id, which live sessions and the card's rows refer to */
 export type TurnActivity = { id: string; startedAt: number; model: string | null; toolCount: number; costUsd: number; scouts: ScoutActivity[] }
+/** one block of a session message: text, thinking, or a tool call with its arguments as JSON */
+export type SessionBlock = { type: 'text' | 'thinking'; text: string } | { type: 'call'; name: string; args: string }
+/** one message of a session as OMP recorded it; a tool result names its tool */
+export type SessionMessage = { role: 'user' | 'assistant' | 'toolResult'; tool?: string; isError?: boolean; blocks: SessionBlock[] }
+/** one turn's messages of the main agent (id "main") or of one scout (its task id) */
+export type Session = { id: string; messages: SessionMessage[] }
 
 export type AgentEvent =
   | { t: 'card'; card: Card }
   | { t: 'status'; meetingId: string; status: AgentStatus; message?: string }
   /** null: no turn is running */
   | { t: 'activity'; meetingId: string; turn: TurnActivity | null }
+  | { t: 'session'; meetingId: string; turnId: string; session: Session }

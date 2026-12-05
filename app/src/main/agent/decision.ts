@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import type { Source } from '../../shared/agent'
 
@@ -32,17 +32,6 @@ export function parseIntent(reply: string): Intent | null {
   return { update: typeof d.update === 'string' ? d.update : null, topic, quote: text(d.quote, 300) || null, say }
 }
 
-/** up to 3 lines either side of `line`, each cut to 200 characters; undefined for big or missing files or a line past the end */
-export function readSnippet(file: string, line: number): { start: number; lines: string[] } | undefined {
-  try {
-    if (statSync(file).size > 1_000_000) return undefined
-    const all = readFileSync(file, 'utf8').split('\n')
-    if (line > all.length) return undefined
-    const start = Math.max(1, line - 3)
-    return { start, lines: all.slice(start - 1, Math.min(all.length, line + 3)).map((l) => l.slice(0, 200)) }
-  } catch { return undefined }
-}
-
 /** the main agent's final answer: the last json block, or the last bare {"action"…} object */
 export function parseDecision(reply: string, repos: string[]): { action: 'none'; error?: string } | { action: 'card'; draft: Draft } {
   const fenced = [...reply.matchAll(/```json\s*\n([\s\S]*?)```/g)].pop()?.[1]
@@ -63,8 +52,7 @@ export function parseDecision(reply: string, repos: string[]): { action: 'none';
     const resolved = isAbsolute(p) ? p : repos.map((r) => join(r, p)).find((c) => existsSync(c))
     const repo = resolved ? insideRepos(resolved, repos) : null
     if (!resolved || !repo) continue
-    // resolved has passed insideRepos, so only files inside the repos are read
-    sources.push({ path: basename(repo) + '/' + relative(realpathSync.native(repo), realpathSync.native(resolved)), line: s.line, snippet: readSnippet(resolved, s.line) })
+    sources.push({ path: basename(repo) + '/' + relative(realpathSync.native(repo), realpathSync.native(resolved)), line: s.line })
   }
   return {
     action: 'card',

@@ -5,7 +5,6 @@ import type { AgentEvent, Card, TurnActivity } from '../../../shared/agent'
 import { AgentCard } from './AgentCard'
 import { AgentLive } from './AgentLive'
 import { AgentSettings } from './AgentSettings'
-import { AgentTrace } from './AgentTrace'
 
 type Status = { fake: boolean; omp: string | null; project: string | null; projects: string[]; model: string | null }
 
@@ -18,7 +17,6 @@ export function AgentTab({ meetingId }: { meetingId: string }) {
   const [cards, setCards] = useState<Card[]>([])
   const [agentStatus, setAgentStatus] = useState<Extract<AgentEvent, { t: 'status' }> | null>(null)
   const [turn, setTurn] = useState<TurnActivity | null>(null)
-  const [tracing, setTracing] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now)
 
   const refresh = () => void agent.status().then(setStatus)
@@ -57,11 +55,7 @@ export function AgentTab({ meetingId }: { meetingId: string }) {
       <AgentLive turn={turn} now={now} />
       {cards.length === 0 ? <p className="text-[12px] text-muted">Suggestions appear here when a technical topic or question comes up.</p>
         : [...cards].sort((a, b) => b.updatedAt - a.updatedAt).map((c) => (
-          <div key={c.id}>
-            <AgentCard card={c} tracing={tracing === c.id} onTrace={() => setTracing((t) => (t === c.id ? null : c.id))}
-              onRate={(r, why) => void agent.rate(meetingId, c.id, r, why)} />
-            {tracing === c.id && <AgentTrace card={c} />}
-          </div>
+          <AgentCard key={c.id} card={c} onRate={(r, why) => void agent.rate(meetingId, c.id, r, why)} />
         ))}
     </div>
   )

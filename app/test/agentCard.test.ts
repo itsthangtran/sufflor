@@ -7,13 +7,11 @@ import type { Card } from '../src/shared/agent'
 
 const base: Card = {
   id: 'c1', meetingId: 'm1', topic: 'Revenue slicer', question: 'Can the slicer filter by region?', say: 'It has no region filter.',
-  sources: [{ path: 'repo-revenue/reports/Slicer.ts', line: 6, snippet: { start: 3, lines: ['', 'export type S = {}', '', 'export function applySlicer() {'] }, via: 'Read repo-revenue/reports/Slicer.ts' }],
-  grounded: true, createdAt: 0, updatedAt: 0, latencyMs: 14000,
-  trace: [{ id: 't', at: 0, kind: 'tool', label: 'Read repo-revenue/reports/Slicer.ts' }],
+  sources: [{ path: 'repo-revenue/reports/Slicer.ts', line: 6 }], grounded: true, createdAt: 0, updatedAt: 0, latencyMs: 14000,
   heard: [{ meetingId: 'm1', startMs: 9000, endMs: 14000, speaker: 'Priya', track: 'them', text: 'What about the slicer? Can it filter by region?' }],
   quote: 'Can it filter by region?',
 }
-const render = (o: Partial<Card> = {}) => renderToStaticMarkup(createElement(AgentCard, { card: { ...base, ...o }, onTrace: () => {}, tracing: false, onRate: () => {} }))
+const render = (o: Partial<Card> = {}) => renderToStaticMarkup(createElement(AgentCard, { card: { ...base, ...o }, onRate: () => {} }))
 
 it('highlights the verbatim quote in the heard line', () => {
   const html = render()
@@ -27,14 +25,16 @@ it('falls back to the question without heard lines', () => {
   expect(html).not.toContain('<mark')
 })
 
-it('lists the steps the agent ran', () => {
-  const html = render()
-  expect(html).toContain('data-testid="agent-card-steps"')
-  expect(html).toContain('Read repo-revenue/reports/Slicer.ts')
-})
-
 it('shows the rating as pressed', () => {
   expect(render({ rating: 'useful' })).toMatch(/<button(?=[^>]*data-testid="agent-rate-useful")(?=[^>]*aria-pressed="true")[^>]*>/)
+})
+
+it('shows a checking card with its holding line and no rating', () => {
+  const html = render({ stage: 'checking', say: 'Let me check the slicer code.', grounded: false })
+  expect(html).toContain('data-stage="checking"')
+  expect(html).toContain('Let me check the slicer code.')
+  expect(html).not.toContain('agent-rate-useful')
+  expect(html).not.toContain('agent-card-ungrounded')
 })
 
 it('shows the live turn and its scouts', () => {

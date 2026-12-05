@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { parseDecision, parseIntent, readSnippet } from '../src/main/agent/decision'
+import { parseDecision, parseIntent } from '../src/main/agent/decision'
 
 const repos = ['repo-revenue', 'repo-inventory'].map((r) => realpathSync.native(join(__dirname, 'fixtures/agent', r)))
 const card = (o: Record<string, unknown> = {}) => JSON.stringify({ action: 'card', update: null, topic: 'Slicer', question: null, say: 'The slicer has no region filter.', sources: [{ path: 'reports/Slicer.ts', line: 6 }], grounded: true, ...o })
@@ -47,21 +47,10 @@ it('cuts a long say to 300 characters', () => {
   expect(r.action === 'card' && r.draft.say.length).toBe(300)
 })
 
-it('captures the code around a source line', () => {
-  const r = parseDecision(card(), repos)
-  const snippet = r.action === 'card' ? r.draft.sources[0].snippet : undefined
-  expect(snippet?.start).toBe(3)
-  expect(snippet?.lines.some((l) => l.includes('applySlicer'))).toBe(true)
-})
-
 it('reads the quote, or null when empty', () => {
   const quote = (q: string) => { const r = parseDecision(card({ quote: q }), repos); return r.action === 'card' ? r.draft.quote : 'no card' }
   expect(quote('  Can it filter by region? ')).toBe('Can it filter by region?')
   expect(quote('')).toBeNull()
-})
-
-it('reads no snippet past the end of the file', () => {
-  expect(readSnippet(join(repos[0], 'reports/Slicer.ts'), 500)).toBeUndefined()
 })
 
 it('reads the INTENT line before a tool call', () => {

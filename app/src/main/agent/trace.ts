@@ -5,19 +5,10 @@
 // - read paths can carry a selector such as `:raw` or `:50-80`.
 // - 'started' arrives before its parent task call's tool_execution_start: steps are not parent-first, link them by id.
 import { basename } from 'node:path'
-import type { ScoutActivity, Source, TraceStep, TurnActivity } from '../../shared/agent'
+import type { ScoutActivity, Session, SessionBlock, SessionMessage, TurnActivity } from '../../shared/agent'
 import type { Frame } from './omp'
 
 type Args = Record<string, unknown>
-
-/** a tool result as text: a string, or the joined text of its content blocks; whitespace collapsed, 140 characters */
-export function summary(result: unknown): string {
-  const content = (result as { content?: unknown } | null)?.content
-  const raw = typeof result === 'string' ? result
-    : Array.isArray(content) ? content.map((b: { type?: string; text?: string }) => (b?.type === 'text' ? b.text ?? '' : '')).join(' ')
-    : ''
-  return raw.replace(/\s+/g, ' ').trim().slice(0, 140)
-}
 
 const show = (p: unknown, repos: string[]) => {
   const s = String(p ?? '.').replace(/:(raw|[\d,+-]+)(:raw)?$/, '')
@@ -36,38 +27,6 @@ export function describe(name: string, args: Args, repos: string[]): string {
   if (name.startsWith('mcp__')) return `MCP ${name}`
   return name
 }
-
-const tool = (f: Frame, now: number, repos: string[], prefix: string, parent?: string): TraceStep[] => {
-  const id = prefix + String(f.toolCallId)
-  if (f.type === 'tool_execution_start') {
-    const name = String(f.toolName)
-    return [{ id, at: now, kind: name === 'task' ? 'subagent' : 'tool', label: describe(name, (f.args ?? {}) as Args, repos), ...(parent ? { parentId: parent } : {}) }]
-  }
-  if (f.type === 'tool_execution_end') return [{ id: id + ':result', at: now, kind: f.isError ? 'error' : 'result', label: summary(f.result), parentId: id }]
-  return []
-}
-
-/** trace steps for one OMP frame; only real execution events produce steps */
-export function toSteps(f: Frame, now: number, repos: string[]): TraceStep[] {
-  if (f.type === 'tool_execution_start' || f.type === 'tool_execution_end') return tool(f, now, repos, '')
-  const p = f.payload as { id?: string; status?: string; agent?: string; description?: string | null; parentToolCallId?: string; event?: Frame } | undefined
-  if (f.type === 'subagent_lifecycle' && p?.status === 'started') {
-    return [{ id: 'sub:' + p.id, at: now, kind: 'subagent', label: p.description ?? p.id ?? p.agent ?? 'subagent', ...(p.parentToolCallId ? { parentId: p.parentToolCallId } : {}) }]
-  }
-  if (f.type === 'subagent_event' && p?.event) return tool(p.event, now, repos, p.id + ':', 'sub:' + p.id)
-  if (f.type === 'prompt_result') {
-    const ok = f.status === 'completed'
-    return [{ id: 'run:' + now, at: now, kind: ok ? 'run' : 'error', label: ok ? 'Turn completed' : 'Turn ' + String(f.status) }]
-  }
-  return []
-}
-
-/** each source with `via`: the label of the first tool step whose label names the source's file */
-export const withVia = (sources: Source[], trace: TraceStep[]): Source[] =>
-  sources.map((s) => {
-    const step = trace.find((t) => t.kind === 'tool' && t.label.includes(s.path))
-    return step ? { ...s, via: step.label } : s
-  })
 
 /** the activity after one frame, or null when the frame changes nothing shown (message_update and the like) */
 export function nextActivity(a: TurnActivity, f: Frame, repos: string[]): TurnActivity | null {
@@ -100,4 +59,34 @@ export function nextActivity(a: TurnActivity, f: Frame, repos: string[]): TurnAc
     if (e.type === 'tool_execution_end') return upsert(p.id, (s) => ({ ...s, tool: null }))
   }
   return null
+}
+
+const cut = (s: string, max: number) => (s.length > max ? s.slice(0, max) + ' …' : s)
+type RawBlock = { type?: string; text?: unknown; thinking?: unknown; name?: unknown; arguments?: unknown }
+type RawMessage = { role?: string; toolName?: unknown; isError?: unknown; content?: unknown }
+
+/** one OMP message as the session pane shows it; text is cut to 8000 characters and arguments to 2000, so saved cards stay small */
+export function toMessage(m: RawMessage): SessionMessage | null {
+  if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'toolResult') return null
+  const raw: RawBlock[] = Array.isArray(m.content) ? m.content : typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : []
+  const blocks: SessionBlock[] = []
+  for (const b of raw) {
+    if (b?.type === 'text' && typeof b.text === 'string') blocks.push({ type: 'text', text: cut(b.text, 8000) })
+    else if (b?.type === 'thinking' && typeof b.thinking === 'string') blocks.push({ type: 'thinking', text: cut(b.thinking, 8000) })
+    else if (b?.type === 'toolCall') blocks.push({ type: 'call', name: String(b.name ?? ''), args: cut(JSON.stringify(b.arguments ?? {}), 2000) })
+  }
+  return { role: m.role, ...(typeof m.toolName === 'string' ? { tool: m.toolName } : {}), ...(m.isError === true ? { isError: true } : {}), blocks }
+}
+
+/** the turn's sessions after one frame, with the changed session last; null when the frame adds no message */
+export function foldSession(sessions: Session[], f: Frame): Session[] | null {
+  const p = f.payload as { id?: string; event?: Frame } | undefined
+  const hit = f.type === 'message_end' ? { id: 'main', raw: f.message }
+    : f.type === 'subagent_event' && typeof p?.id === 'string' && p.event?.type === 'message_end' ? { id: p.id, raw: p.event.message }
+    : null
+  if (!hit) return null
+  const msg = toMessage((hit.raw ?? {}) as RawMessage)
+  if (!msg) return null
+  const old = sessions.find((s) => s.id === hit.id)
+  return [...sessions.filter((s) => s.id !== hit.id), { id: hit.id, messages: [...(old?.messages ?? []), msg] }]
 }

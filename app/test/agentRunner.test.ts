@@ -360,3 +360,14 @@ it('answers the card the decision names when the INTENT line named another', asy
   await batch(agent, 'b')
   expect(agent.cards(M)).toMatchObject([{ id: 'c1', say: 'Still no region filter.' }, { id: 'c2', stage: 'unanswered' }])
 })
+
+it('saves the turn and its sessions on the card', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision()))
+  await batch(agent, 'a')
+  const card = agent.cards(M)[0]
+  const id = card.run!.id
+  expect(id).toMatch(/^[\w-]{36}$/)
+  expect(card.sessions).toEqual([{ id: 'main', messages: [{ role: 'assistant', blocks: [{ type: 'text', text: decision() }] }] }])
+  expect(events.some((e) => e.t === 'session' && e.turnId === id && e.session.id === 'main')).toBe(true)
+})

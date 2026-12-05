@@ -1,46 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { TraceStep, TurnActivity } from '../src/shared/agent'
+import type { Session, TurnActivity } from '../src/shared/agent'
 import type { Frame } from '../src/main/agent/omp'
-import { nextActivity, toSteps, withVia } from '../src/main/agent/trace'
+import { foldSession, nextActivity, toMessage } from '../src/main/agent/trace'
 
 const repos = ['<REPO_REVENUE>', '<REPO_INVENTORY>']
-
-it('builds a linked trace from recorded omp frames', () => {
-  const frames: Frame[] = JSON.parse(readFileSync(join(__dirname, 'fixtures/agent/omp-frames.json'), 'utf8'))
-  const steps: TraceStep[] = frames.flatMap((f, i) => toSteps(f, i, repos))
-  expect(steps.some((s) => s.kind === 'subagent' && s.label.startsWith('Scout: '))).toBe(true)
-  expect(steps.some((s) => s.kind === 'tool' && s.id.includes(':'))).toBe(true)
-  expect(steps.filter((s) => s.kind === 'run')).toHaveLength(1)
-  // omp emits subagent_lifecycle 'started' before its parent task call's tool_execution_start, so parents are checked by id, not order
-  const ids = new Set(steps.map((s) => s.id))
-  for (const s of steps) if (s.parentId) expect(ids, `${s.id} -> ${s.parentId}`).toContain(s.parentId)
-  // real subagent reads carry a :raw selector, which the label drops
-  expect(steps.map((s) => s.label)).toContain('Read <REPO_REVENUE>/reports/Slicer.ts')
-})
-
-it('labels a read inside a repository by its basename', () => {
-  expect(toSteps({ type: 'tool_execution_start', toolCallId: 't', toolName: 'read', args: { path: '<REPO_REVENUE>/reports/Slicer.ts' } }, 1, repos))
-    .toEqual([{ id: 't', at: 1, kind: 'tool', label: 'Read <REPO_REVENUE>/reports/Slicer.ts' }])
-})
-
-it('marks a failed tool as an error', () => {
-  expect(toSteps({ type: 'tool_execution_end', toolCallId: 't', toolName: 'bash', result: { content: [{ type: 'text', text: 'denied' }] }, isError: true }, 1, repos))
-    .toEqual([{ id: 't:result', at: 1, kind: 'error', label: 'denied', parentId: 't' }])
-})
-
-it('ignores streaming updates', () => {
-  expect(toSteps({ type: 'message_update' }, 1, repos)).toEqual([])
-})
-
-it('names the step that found a source', () => {
-  expect(withVia([{ path: 'repo-revenue/reports/Slicer.ts', line: 6 }], [{ id: 't', at: 0, kind: 'tool', label: 'Read repo-revenue/reports/Slicer.ts' }])[0].via)
-    .toBe('Read repo-revenue/reports/Slicer.ts')
-})
+const frames: Frame[] = JSON.parse(readFileSync(join(__dirname, 'fixtures/agent/omp-frames.json'), 'utf8'))
 
 it('builds the live turn from recorded frames', () => {
-  const frames: Frame[] = JSON.parse(readFileSync(join(__dirname, 'fixtures/agent/omp-frames.json'), 'utf8'))
   let a: TurnActivity = { id: 't', startedAt: 0, model: null, toolCount: 0, costUsd: 0, scouts: [] }
   let sawTool = false
   for (const f of frames) {
@@ -55,4 +23,25 @@ it('builds the live turn from recorded frames', () => {
   expect(a.scouts[0].toolCount).toBeGreaterThanOrEqual(1)
   expect(sawTool).toBe(true)
   expect(nextActivity(a, { type: 'message_update' }, repos)).toBeNull()
+})
+
+it('rebuilds the main and scout sessions from recorded frames', () => {
+  let sessions: Session[] = []
+  for (const f of frames) sessions = foldSession(sessions, f) ?? sessions
+  const main = sessions.find((s) => s.id === 'main')!
+  const scout = sessions.find((s) => s.id === 'RevenueSlicerScout')!
+  expect(main.messages[0].role).toBe('user')
+  expect(main.messages.at(-1)!.role).toBe('assistant')
+  expect(main.messages.at(-1)!.blocks.some((b) => b.type === 'text' && b.text.includes('applySlicer'))).toBe(true)
+  expect(scout.messages[0]).toMatchObject({ role: 'user', blocks: [{ type: 'text' }] })
+  expect(scout.messages.some((m) => m.blocks.some((b) => b.type === 'call' && b.name === 'grep'))).toBe(true)
+  expect(scout.messages.some((m) => m.blocks.some((b) => b.type === 'thinking'))).toBe(true)
+  expect(scout.messages.some((m) => m.role === 'toolResult' && m.tool === 'grep')).toBe(true)
+})
+
+it('cuts a long tool result and ignores frames without a message', () => {
+  const m = toMessage({ role: 'toolResult', toolName: 'read', content: [{ type: 'text', text: 'x'.repeat(9000) }] })!
+  expect(m).toMatchObject({ role: 'toolResult', tool: 'read' })
+  expect(m.blocks[0].type === 'text' && m.blocks[0].text.length).toBe(8002)
+  expect(foldSession([], { type: 'message_update' })).toBeNull()
 })
