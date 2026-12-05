@@ -76,3 +76,14 @@ export function writeCards(userData: string, meetingId: string, cards: Card[]): 
   mkdirSync(join(userData, 'meetings', meetingId), { recursive: true })
   writeFileSync(cardsPath(userData, meetingId), JSON.stringify(cards))
 }
+
+const briefPath = (userData: string, meetingId: string) => join(userData, 'meetings', meetingId, 'agent-brief.md')
+
+export function readBrief(userData: string, meetingId: string): string | null {
+  try { return readFileSync(briefPath(userData, meetingId), 'utf8') } catch { return null }
+}
+
+export function writeBrief(userData: string, meetingId: string, markdown: string): void {
+  mkdirSync(join(userData, 'meetings', meetingId), { recursive: true })
+  writeFileSync(briefPath(userData, meetingId), markdown)
+}

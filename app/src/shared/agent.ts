@@ -54,4 +54,5 @@ export type AgentEvent =
   | { t: 'status'; meetingId: string; status: AgentStatus; message?: string }
   /** null: no turn is running */
   | { t: 'activity'; meetingId: string; turn: TurnActivity | null }
+  | { t: 'brief'; meetingId: string; status: 'preparing' | 'ready' | 'error'; markdown?: string; message?: string }
   | { t: 'session'; meetingId: string; turnId: string; session: Session }

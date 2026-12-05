@@ -6,6 +6,7 @@ export const SYSTEM_PROMPT = [
   'Create a card only when the new lines raise a technical topic not covered by an existing card, or someone asks a technical question.',
   'If the new lines continue the topic of an existing card, update that card (set "update" to its id). Otherwise answer {"action":"none"}.',
   'Resolve references like "it" or "that" from the conversation so far; if the topic changed, do not carry the old one over. If a reference is ambiguous, make the card\'s "say" a short clarifying question.',
+  'If the meeting brief answers it, answer from the brief without tools and cite the path:line it gives.',
   'If the project context or what you found earlier in this conversation already answers it, answer directly without tools.',
   'Otherwise search the repositories yourself with grep, find and read: a few targeted calls, run in parallel when you can. Do not use the task tool. Cite only path:line you read, as absolute paths. Never invent a path or line.',
   'Before your first tool call, first write exactly one line: INTENT {"update":null,"topic":"","quote":"","say":""}. Here "say" is a short English holding sentence, such as "Good question, let me check the sync job.", and "update" is the id of the card it continues, or null.',
@@ -23,9 +24,10 @@ const clock = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function buildPrompt(p: { project: Project; first: boolean; batch: Line[]; cards: Card[] }): string {
+export function buildPrompt(p: { project: Project; first: boolean; batch: Line[]; cards: Card[]; brief?: string | null }): string {
   return [
     ...(p.first ? ['## Project context', p.project.markdown, 'Repositories: ' + p.project.repos.join(', ')] : []),
+    ...(p.brief ? ['## Meeting brief', p.brief] : []),
     '## Existing cards',
     p.cards.length ? p.cards.map((c) => `- ${c.id}: ${c.topic} (${c.question ?? 'no question'})`).join('\n') : '- none',
     '## New lines',

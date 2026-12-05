@@ -404,3 +404,18 @@ it('keeps a partial answer when the turn ends without a final one', async () => 
   await batch(agent, 'a')
   expect(agent.cards(M)).toMatchObject([{ id: 'c1', stage: 'partial', say: 'Date only so far; let me check region.' }])
 })
+
+it('sends the brief with the first prompt and a changed brief once with the next', async () => {
+  const { agent, f } = setup()
+  agent.setBrief(M, 'FIRST BRIEF')
+  await batch(agent, 'one')
+  expect(f.prompts[0]).toContain('## Meeting brief')
+  expect(f.prompts[0]).toContain('FIRST BRIEF')
+  await batch(agent, 'two')
+  expect(f.prompts[1]).not.toContain('## Meeting brief')
+  agent.setBrief(M, 'NEW BRIEF')
+  await batch(agent, 'three')
+  expect(f.prompts[2]).toContain('NEW BRIEF')
+  await batch(agent, 'four')
+  expect(f.prompts[3]).not.toContain('## Meeting brief')
+})

@@ -18,7 +18,7 @@ export type AgentDeps = {
 }
 
 type State = {
-  id: string; project: Project; startedAt: number; pending: Line[]; cards: Card[]; first: boolean
+  id: string; project: Project; startedAt: number; pending: Line[]; cards: Card[]; first: boolean; brief: string | null; briefPending: boolean
   omp: AgentSession | null; opening: Promise<AgentSession> | null; running: boolean; stopped: boolean
   timer: ReturnType<typeof setTimeout> | undefined
   cap: ReturnType<typeof setTimeout> | undefined
@@ -91,8 +91,9 @@ export function createAgent(d: AgentDeps) {
       }
       const omp = s.omp
       if (s.stopped) { await omp.close(); return false }
-      const text = buildPrompt({ project: s.project, first: s.first, batch, cards: s.cards })
+      const text = buildPrompt({ project: s.project, first: s.first, brief: s.first || s.briefPending ? s.brief : null, batch, cards: s.cards })
       s.first = false
+      s.briefPending = false
       const latency = () => now() - (s.startedAt + Math.max(...batch.map((l) => l.endMs)))
       let sessions: Session[] = []
       let lastText = ''
@@ -225,10 +226,10 @@ export function createAgent(d: AgentDeps) {
   }
 
   return {
-    start(meetingId: string, project: Project, startedAt: number, cards?: Card[]) {
+    start(meetingId: string, project: Project, startedAt: number, cards?: Card[], brief?: string | null) {
       const old = states.get(meetingId)
       if (old && !old.stopped) void stop(meetingId)
-      const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, omp: null, opening: null, running: false, stopped: false, timer: undefined, cap: undefined }
+      const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, brief: brief ?? null, briefPending: false, omp: null, opening: null, running: false, stopped: false, timer: undefined, cap: undefined }
       for (const c of s.cards) if (c.stage === 'checking') c.stage = 'unanswered' // saved mid-turn, by a rating, before a crash
       states.set(meetingId, s)
       status(s, 'idle')
@@ -238,6 +239,13 @@ export function createAgent(d: AgentDeps) {
       if (!s || s.stopped || !line.text.trim()) return
       s.pending.push(line)
       if (!s.running) schedule(s, asks(line) ? 0 : quietMs) // a running turn schedules the next one when it ends
+    },
+    /** a brief that arrives or changes mid-meeting reaches the next prompt once */
+    setBrief(meetingId: string, brief: string | null) {
+      const s = states.get(meetingId)
+      if (!s || s.stopped) return
+      s.brief = brief
+      s.briefPending = true
     },
     stop,
     rate,
