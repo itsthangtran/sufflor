@@ -1,6 +1,6 @@
 # Sufflor meeting agent: product requirements
 
-**Status:** Confirmed product direction. It was written for the proof of concept that preceded the fork, and it describes the target behaviour, not what Sufflor does today. Sufflor gets capture, transcription and post-meeting notes from Yogurt, and the meeting agent is in development ([architecture](architecture.md)). §8 records which open decisions have since been made.
+**Status:** Confirmed product direction. It describes the target behaviour, not what Sufflor does today. Sufflor gets capture, transcription and post-meeting notes from Yogurt, and the meeting agent is in development ([architecture](architecture.md)). §8 records the decisions made since, including where the first proof of concept deliberately does less than this document.
 
 ## 1. Product goal
 
@@ -65,8 +65,11 @@ The app owns data permissions, session separation and cancellation. The runtime,
 
 ## 8. Implementation decisions
 
-- **Platform, capture and ASR:** decided. Sufflor is a fork of Yogurt: Electron, on-device capture without a bot, and local ASR. For final transcripts that feed the agent, see [ADR-001](../decisions/ADR-001-asr.md).
-- **Runtime:** decided. The agent loop runs in TypeScript; a Rust broker holds keys and enforces grants, Stop and repository scope ([ADR-003](../decisions/ADR-003-rust-broker.md)). Oh My Pi and AgentKit were evaluated as runtimes and are not dependencies. The app keeps ownership of session and trace links.
-- **Model and provider reference:** Use Oh My Pi's [model configuration](https://github.com/can1357/oh-my-pi/blob/main/docs/models.md) and [provider documentation](https://github.com/can1357/oh-my-pi/blob/main/docs/providers.md) as optional references for role-to-model mapping, model selection, and custom provider endpoints. Inspect the local checkout when available. This does not require OMP compatibility or per-role model configuration. The app remains responsible for approving data destinations and securely storing credentials.
-- **UI:** Brainstorm both panels after this brief. No pixel parity with the old app or reference website.
-- **Quality:** Synthetic acceptance does not prove real capture isolation, provider policy compatibility or useful latency during a live call. Measure latency on the real app.
+- **Platform, capture and ASR:** decided. Sufflor is a hard fork of Yogurt for macOS ([ADR-002](../decisions/ADR-002-hard-fork.md)): Electron, on-device capture without a bot, and Yogurt's local ASR, whose final lines feed the agent ([ADR-001](../decisions/ADR-001-asr.md)).
+- **Runtime:** decided. The Claude Agent SDK runs in Electron main, read-only by tool: `Read`, `Grep` and `Glob` within the project's repositories, nothing else ([ADR-003](../decisions/ADR-003-agent-runtime.md)). The app keeps ownership of session and trace links.
+- **Provider:** the proof of concept uses Claude only. The user-selected provider and custom endpoint in §2.3 are deferred.
+- **Workspace:** a project is one Markdown context file the user writes (purpose, glossary, repositories to read). The user picks the project for a meeting in the suggestion panel.
+- **When cards appear:** the main agent looks at each batch of new final lines and creates a card only for a new technical topic or a technical question; the same topic updates its card; otherwise it stays silent.
+- **UI:** a suggestion panel next to the transcript. Each card opens its own trace branch, drawn like hoangthoughts.com: the card on one side, curved links to its subagent, tool and evidence steps on the other. Navigating back from evidence to the transcript is deferred.
+- **Deferred in the proof of concept:** post-meeting questions that read repositories (§5), several providers, Windows and Linux.
+- **Quality:** Synthetic acceptance does not prove real capture isolation, provider policy compatibility or useful latency during a live call. Measure latency on the real app; the proof of concept targets 15 s p50 from speech to card.

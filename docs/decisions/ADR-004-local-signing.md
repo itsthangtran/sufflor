@@ -10,13 +10,13 @@ Sufflor has no Apple Developer ID, so it cannot notarize or publish Mac releases
 
 ## Decision
 
-Build locally with upstream's `app/scripts/release-mac.sh` and a self-signed code-signing identity named `Sufflor Local`, created once in Keychain Access and set to Always Trust for code signing:
+Build locally with `app/scripts/release-mac.sh` and a self-signed code-signing identity named `Sufflor Local`, created once in Keychain Access and set to Always Trust for code signing:
 
 ```sh
 cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-mac.sh
 ```
 
-The build has no release feed, so it does not try to update itself.
+The build has no release feed, so it does not try to update itself. Day-to-day development runs from source with `pnpm dev`; a signed build is only needed to use Sufflor in real meetings.
 
 ## Alternatives
 
@@ -27,4 +27,3 @@ The build has no release feed, so it does not try to update itself.
 
 - Permissions survive rebuilds on the computer that holds the identity. Another computer needs its own identity, and macOS asks for the permissions once there.
 - There are no public Mac builds. Users build Sufflor themselves (`docs/building.md`).
-- The broker's code-signature checks ([ADR-003](ADR-003-rust-broker.md)) depend on this identity being stable.
