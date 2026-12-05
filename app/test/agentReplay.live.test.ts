@@ -48,11 +48,14 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('agent replay, live', () =
     await agent.stop('m1')
 
     const cards = agent.cards('m1')
-    for (const c of cards) console.log('card', c.topic, JSON.stringify(c.sources), c.latencyMs + 'ms')
+    for (const c of cards) console.log('card', c.topic, JSON.stringify(c.sources), c.latencyMs + 'ms', JSON.stringify(c.quote))
     const text = (c: (typeof cards)[number]) => c.topic + ' ' + c.explanation
     const slicer = cards.find((c) => /slicer|region/i.test(text(c)) && c.sources.some((s) => s.path.startsWith('repo-revenue/reports/Slicer.ts') || s.path.startsWith('repo-revenue/api/revenue.ts')))
     expect(slicer, 'slicer card').toBeDefined()
     expect(cards.find((c) => c !== slicer && /inventory|stock|sync/i.test(text(c))), 'inventory card').toBeDefined()
     for (const c of cards) for (const s of c.sources) expect(existsSync(join(userData, s.path)), s.path).toBe(true)
+    const quoted = cards.filter((c) => c.quote).length
+    console.log(`QUOTES ${quoted}/${cards.length}`)
+    expect(quoted, 'at least one card quotes the meeting verbatim').toBeGreaterThanOrEqual(1)
   }, 300_000)
 })

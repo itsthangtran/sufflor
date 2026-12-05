@@ -64,19 +64,20 @@ flowchart LR
   OMP --> Repos[(Project repositories)]
   OMP --> MCP[Allowlisted MCP tools]
   OMP -. refused .-> Denied[edit, write, bash, eval]
-  Runner -->|cards + trace| UI[Suggestion panel<br/>and per-card trace]
+  Runner -->|cards + trace| UI[Agent tab: live roster,<br/>evidence cards, trace]
   Stop[Recording stops] -->|abort, end process| OMP
 ```
 
 - **Input.** The agent reads only final lines of the meeting being recorded, in batches, plus the project's Markdown context. Live words are not sent.
-- **Runtime.** One `omp --mode rpc` process per recorded meeting, using the user's own OMP setup: providers, model roles, logins, rules, hooks and MCP servers. Sufflor stores no credentials. The main agent runs on `anthropic/claude-sonnet-5-5` unless the panel picks another model ([ADR-003](../decisions/ADR-003-agent-runtime.md) has the spike timings).
+- **Runtime.** One `omp --mode rpc` process per recorded meeting, using the user's own OMP setup: providers, model roles, logins, rules, hooks and MCP servers. Sufflor stores no credentials. The main agent runs on `anthropic/claude-sonnet-5-5` unless the Agent tab picks another model ([ADR-003](../decisions/ADR-003-agent-runtime.md) has the spike timings).
 - **Limits.**
   - Sufflor writes the overlay `<Sufflor data>/agent/omp-readonly.yml` at every start. It denies by name every tool that is not read-only, allows `task` and the MCP tools listed in `<Sufflor data>/agent/mcp-allow.txt`, and turns off background jobs. Names matter: OMP runs subagents in `yolo` mode, where only explicit denies hold.
   - Reads are not confined to the project's repositories, and `read` can fetch public URLs.
 - **Stop.** Ending the recording aborts the turn and ends the process; late results are dropped.
 - **Trace.** The per-card trace is built from OMP's execution events (`tool_execution_*`, `subagent_event`), not from model prose.
+- **Agent tab.** The note has an Agent tab next to Transcript and My notes. It opens when recording starts with a project set. While a turn runs it lists the turn and each scout with its model, current tool, tool count and cost, taken from OMP's `subagent_progress` events. Each card shows the lines it answers, with the question quoted verbatim, the sentence to say, the explanation, and its sources with the code the agent saw at the time. A card can be rated Useful or Wrong; `app/scripts/agent-latency.mjs` reports the useful share next to the latency.
 - **Failure.** A slow or failed agent, or a missing `omp`, never blocks the transcript.
-- **Replay.** `YOGURT_AGENT_REPLAY=<fixture.json>` feeds a fixture transcript instead of speech; with `YOGURT_FAKE=1`, `YOGURT_AGENT_FAKE_FRAMES=<omp-frames.json>` replays recorded OMP frames instead of starting `omp`.
+- **Replay.** `YOGURT_AGENT_REPLAY=<fixture.json>` feeds a fixture transcript instead of speech; with `YOGURT_FAKE=1`, `YOGURT_AGENT_FAKE_FRAMES=<omp-frames.json>` replays recorded OMP frames instead of starting `omp`. Card latency is real only at replay speed 1; do not measure a sped-up replay's log.
 
 ## Measurements behind the design
 
