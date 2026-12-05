@@ -113,6 +113,7 @@ import { createCompanion, type Companion } from './companion'
 import { askSources } from './companion/handlers'
 import { hookCompanion } from './companion/ipc'
 import { companionWanted } from './companion/gate'
+import { startMeetingAgent } from './agent'
 import { copyFile, mkdir, rename } from 'node:fs/promises'
 import type { NoteSaveResult, StartResult } from '../shared/types'
 
@@ -746,6 +747,10 @@ app.whenReady().then(() => {
   const asrNow = () => { const i = setup.installed(); return i && asrFor(i, spokenSetting(loadSettings(settingsFile))) }
   // Abort notes before any recording path can warm speech (including capture restarts and Resume).
   onMeetingStart(() => queue.recordingChanged())
+  const meetingAgent = startMeetingAgent({ win: () => win, userData: userDataDir(), fake: isFake() })
+  // after a pause, line times continue from the resumed part, so shift the clock by the gap
+  onMeetingStart((m) => meetingAgent.started({ id: m.id, startedAt: m.resume ? m.resume.startedAt - m.resume.startMs : m.startedAt }))
+  onMeetingStop((m) => meetingAgent.stopped(m.id))
   hookTranscription({ store, modelPath: () => asrNow()?.path, smallerModels: () => setup.installed()?.smallerAsr ?? [],
     beforeLoad: () => queue.beforeSpeech(),
     // Parakeet for the languages it covers, once it is downloaded and checked (whisper reads everything until then, and with the kill switch)
@@ -765,6 +770,7 @@ app.whenReady().then(() => {
     const order = seg.track === 'them' && seg.speaker ? store.speakerOrder(seg.meetingId, seg.speaker) : []
     const colored = { ...seg, speakerColor: speakerColor(seg.track, seg.speaker, order) }
     win?.webContents.send('transcript:segment', colored); sendWidgetTranscript('transcript:segment', colored)
+    try { meetingAgent.segment(seg) } catch (e) { console.error('AGENT', e) }
   },
     nameOf: (id, a, b) => callNames.nameFor(id, a, b),
     refresh: (id) => { win?.webContents.send('transcript:speakers', id); sendWidgetTranscript('transcript:speakers', id) },

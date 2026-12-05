@@ -1,0 +1,28 @@
+import { readFileSync } from 'node:fs'
+import type { Frame } from './omp'
+import type { AgentSession } from './runner'
+
+const DECISION = '```json\n{"action":"card","update":null,"topic":"Revenue slicer","question":"Can the slicer filter by region?","explanation":"The slicer filters by date range and product only; region is filtered in the revenue API query.","say":"The slicer can\'t filter by region today; that filter lives in the revenue API.","sources":[{"path":"reports/Slicer.ts","line":6},{"path":"api/revenue.ts","line":7}],"grounded":true}\n```'
+
+/** fake mode only: a turn replays recorded OMP frames, then answers with a fixed card */
+export function fakeSession(framesFile: string, repos: string[]): AgentSession {
+  const text = readFileSync(framesFile, 'utf8').split('<REPO_REVENUE>').join(repos[0]).split('<REPO_INVENTORY>').join(repos[1] ?? repos[0])
+  const frames: Frame[] = JSON.parse(text)
+  let aborted = false
+  return {
+    async *prompt() {
+      aborted = false
+      await new Promise((r) => setTimeout(r, 300))
+      for (const f of frames) {
+        if (aborted) return
+        if (f.type === 'prompt_result') continue
+        if (f.type === 'message_end' && (f.message as { role?: string } | undefined)?.role === 'assistant') continue
+        yield f
+      }
+      yield { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: DECISION }] } }
+      yield { type: 'prompt_result', id: 'fake', agentInvoked: true, status: 'completed', sessionSettled: true }
+    },
+    abort() { aborted = true },
+    close: async () => {},
+  }
+}

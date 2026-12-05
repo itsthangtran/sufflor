@@ -9,6 +9,7 @@ import type { WidgetLayout, WidgetSurface } from './widgetMorph'
 import type { ContextChip, ContextTarget } from './askContext'
 import type { FolderAppearance } from './folderAppearance'
 import type { LiveWord } from './liveWords'
+import type { AgentEvent, Card as AgentCard } from './agent'
 import type { Meeting, MeetingCard as StoredMeetingCard, Person, Segment, SnippetPart, Folder } from '../main/store'
 import type { CalEvent, CalendarSource, CalendarStatus } from '../main/calendar'
 /** a connected calendar link, as the window sees it: never its address */
@@ -35,6 +36,20 @@ export type MeetingCard = StoredMeetingCard & { paused?: true }
 export type YogurtApi = {
   reportRendererError(report: RendererError): void
   platform: NodeJS.Platform
+  /** the meeting agent (main/agent): projects, model, omp path, cards and live events */
+  agent: {
+    status(): Promise<{ fake: boolean; omp: string | null; project: string | null; projects: string[]; model: string | null } | null>
+    models(): Promise<string[] | null>
+    setModel(model: string | null): Promise<boolean>
+    setOmpPath(path: string): Promise<boolean>
+    openMcpAllow(): Promise<boolean>
+    template(): Promise<string>
+    readProject(name: string): Promise<string | null>
+    saveProject(name: string, markdown: string): Promise<{ ok: true } | { error: string } | null>
+    selectProject(name: string): Promise<boolean>
+    cards(meetingId: string): Promise<AgentCard[] | null>
+    onEvent(cb: (e: AgentEvent) => void): () => void
+  }
   /** the computer the screens are for: the real one, or in fake mode the one YOGURT_FAKE_PLATFORM pretends to be (shortcut keys follow it) */
   os: string
   /** what this computer can do (shared/platform.ts): Windows and Linux hide the calendar and names from calls */

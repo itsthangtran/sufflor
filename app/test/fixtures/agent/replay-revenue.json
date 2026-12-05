@@ -1,0 +1,8 @@
+[
+  { "startMs": 0, "endMs": 4000, "speaker": "Priya", "track": "them", "text": "Let's look at the revenue report for this quarter first." },
+  { "startMs": 5000, "endMs": 8000, "speaker": null, "track": "me", "text": "Sure, the numbers are in." },
+  { "startMs": 9000, "endMs": 14000, "speaker": "Priya", "track": "them", "text": "What about the slicer? Can it filter by region?" },
+  { "startMs": 40000, "endMs": 45000, "speaker": "Arjun", "track": "them", "text": "Okay, switching to inventory. How often does the stock sync run?" },
+  { "startMs": 46000, "endMs": 50000, "speaker": "Arjun", "track": "them", "text": "And what happens when a pull fails?" },
+  { "startMs": 75000, "endMs": 80000, "speaker": "Priya", "track": "them", "text": "Going back to revenue: so region filtering lives in the API, not the slicer?" }
+]

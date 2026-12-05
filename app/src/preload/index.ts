@@ -11,6 +11,23 @@ const api: YogurtApi = {
   reportRendererError: report => ipcRenderer.send('renderer:error', report),
   platform: process.platform,
   os: platformOf(process.platform, process.env),
+  agent: {
+    status: () => ipcRenderer.invoke('agent:status'),
+    models: () => ipcRenderer.invoke('agent:models'),
+    setModel: model => ipcRenderer.invoke('agent:model:set', model),
+    setOmpPath: path => ipcRenderer.invoke('agent:omp:set', path),
+    openMcpAllow: () => ipcRenderer.invoke('agent:mcp:open'),
+    template: () => ipcRenderer.invoke('agent:template'),
+    readProject: name => ipcRenderer.invoke('agent:project:read', name),
+    saveProject: (name, markdown) => ipcRenderer.invoke('agent:project:save', name, markdown),
+    selectProject: name => ipcRenderer.invoke('agent:project:select', name),
+    cards: meetingId => ipcRenderer.invoke('agent:cards', meetingId),
+    onEvent: (cb) => {
+      const on = (_e: unknown, e: Parameters<typeof cb>[0]) => cb(e)
+      ipcRenderer.on('agent:event', on)
+      return () => { ipcRenderer.removeListener('agent:event', on) }
+    },
+  },
   capabilities: capabilities(platformOf(process.platform, process.env)),
   fake: process.env.YOGURT_FAKE === '1',
   phone: phoneCompanionOn(process.env),
