@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentEvent, Card, Line, Project, TraceStep } from '../../shared/agent'
+import type { AgentEvent, Card, Line, Project, TraceStep, TurnActivity } from '../../shared/agent'
 import { parseDecision } from './decision'
 import type { Frame } from './omp'
 import { buildPrompt } from './prompt'
-import { toSteps, withVia } from './trace'
+import { nextActivity, toSteps, withVia } from './trace'
 
 /** what the runner needs from OMP: phase 1's OmpSession satisfies it */
 export type AgentSession = { prompt(message: string): AsyncIterable<Frame>; abort(): void; close(): Promise<void> }
@@ -50,16 +50,23 @@ export function createAgent(d: AgentDeps) {
       const trace: TraceStep[] = []
       let lastText = ''
       let result: Frame | undefined
-      for await (const f of omp.prompt(text)) {
-        if (s.stopped) return false
-        trace.push(...toSteps(f, now(), s.project.repos))
-        const m = f.message as { role?: string; content?: { type?: string; text?: string }[] } | undefined
-        if (f.type === 'message_end' && m?.role === 'assistant') {
-          const t = (m.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
-          if (t.trim()) lastText = t // a tool-call-only message must not erase the decision
+      let activity: TurnActivity = { startedAt: now(), model: null, toolCount: 0, costUsd: 0, scouts: [] }
+      d.emit({ t: 'activity', meetingId: s.id, turn: activity })
+      // cleared before any later error status, which must stay the last event
+      try {
+        for await (const f of omp.prompt(text)) {
+          if (s.stopped) return false
+          trace.push(...toSteps(f, now(), s.project.repos))
+          const next = nextActivity(activity, f, s.project.repos)
+          if (next) { activity = next; d.emit({ t: 'activity', meetingId: s.id, turn: activity }) }
+          const m = f.message as { role?: string; content?: { type?: string; text?: string }[] } | undefined
+          if (f.type === 'message_end' && m?.role === 'assistant') {
+            const t = (m.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
+            if (t.trim()) lastText = t // a tool-call-only message must not erase the decision
+          }
+          if (f.type === 'prompt_result') result = f
         }
-        if (f.type === 'prompt_result') result = f
-      }
+      } finally { d.emit({ t: 'activity', meetingId: s.id, turn: null }) }
       fromSession = false
       if (s.stopped) return false
       if (!result) return false // agentInvoked: false, the agent did not run; nothing to decide
@@ -80,6 +87,9 @@ export function createAgent(d: AgentDeps) {
       let card: Card
       if (existing) {
         Object.assign(existing, fields, { updatedAt: now(), trace, latencyMs })
+        // a rating judged the old text, not this one
+        delete existing.rating
+        delete existing.reason
         card = existing
       } else {
         card = { id: newId(), meetingId: s.id, ...fields, createdAt: now(), updatedAt: now(), latencyMs, trace }
@@ -131,6 +141,20 @@ export function createAgent(d: AgentDeps) {
     await s.omp?.close()
   }
 
+  /** set or change a card's rating; saved at once so a later stop cannot overwrite it */
+  function rate(meetingId: string, cardId: string, rating: 'useful' | 'wrong', reason: string | null): Card | null {
+    const s = states.get(meetingId)
+    const card = s?.cards.find((c) => c.id === cardId)
+    if (!s || !card) return null
+    card.rating = rating
+    if (reason) card.reason = reason
+    else delete card.reason
+    d.save(meetingId, s.cards)
+    console.info('AGENT', `rate ${cardId} ${rating}`) // read by scripts/agent-latency.mjs
+    d.emit({ t: 'card', card: { ...card } })
+    return { ...card }
+  }
+
   return {
     start(meetingId: string, project: Project, startedAt: number, cards?: Card[]) {
       const old = states.get(meetingId)
@@ -146,6 +170,7 @@ export function createAgent(d: AgentDeps) {
       if (!s.timer && !s.running) s.timer = setTimeout(() => void flush(s), windowMs)
     },
     stop,
+    rate,
     cards: (meetingId: string) => states.get(meetingId)?.cards ?? [],
   }
 }

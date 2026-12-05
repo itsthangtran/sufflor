@@ -22,6 +22,7 @@ const api: YogurtApi = {
     saveProject: (name, markdown) => ipcRenderer.invoke('agent:project:save', name, markdown),
     selectProject: name => ipcRenderer.invoke('agent:project:select', name),
     cards: meetingId => ipcRenderer.invoke('agent:cards', meetingId),
+    rate: (meetingId, cardId, rating, reason) => ipcRenderer.invoke('agent:rate', meetingId, cardId, rating, reason),
     onEvent: (cb) => {
       const on = (_e: unknown, e: Parameters<typeof cb>[0]) => cb(e)
       ipcRenderer.on('agent:event', on)

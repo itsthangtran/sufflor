@@ -17,6 +17,7 @@ export function fakeSession(framesFile: string, repos: string[]): AgentSession {
         if (aborted) return
         if (f.type === 'prompt_result') continue
         if (f.type === 'message_end' && (f.message as { role?: string } | undefined)?.role === 'assistant') continue
+        await new Promise((r) => setTimeout(r, 40)) // paced like a real turn, so the live view is seen
         yield f
       }
       yield { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: DECISION }] } }

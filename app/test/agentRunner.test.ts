@@ -175,6 +175,38 @@ it('reports a failed turn without going idle', async () => {
   expect(last?.t === 'status' && last.message).toContain('quota')
 })
 
+it('reports the running turn and clears it after', async () => {
+  const { agent } = setup()
+  await batch(agent, 'a')
+  const turns = events.flatMap((e) => (e.t === 'activity' && e.meetingId === M ? [e.turn] : []))
+  expect(turns[0]).not.toBeNull()
+  expect(turns.at(-1)).toBeNull()
+})
+
+it('keeps a rating through stop', async () => {
+  const { agent, f, saved } = setup()
+  f.answers.push(reply(decision()))
+  await batch(agent, 'a')
+  agent.rate(M, 'c1', 'wrong', 'old code')
+  await agent.stop(M)
+  expect(saved.at(-1)![0]).toMatchObject({ rating: 'wrong', reason: 'old code' })
+})
+
+it('rates nothing for an unknown card', () => {
+  const { agent } = setup()
+  expect(agent.rate(M, 'nope', 'useful', null)).toBeNull()
+})
+
+it('drops the rating when a later turn rewrites the card', async () => {
+  const { agent, f } = setup()
+  f.answers.push(reply(decision()), reply(decision({ update: 'c1', say: 'Region is filtered in the API.' })))
+  await batch(agent, 'a')
+  agent.rate(M, 'c1', 'wrong', 'old code')
+  await batch(agent, 'b')
+  expect(agent.cards(M)[0]).not.toHaveProperty('rating')
+  expect(agent.cards(M)[0]).not.toHaveProperty('reason')
+})
+
 it('retries opening after a failure', async () => {
   const f = fake()
   let fail = true

@@ -5,7 +5,7 @@
 // - read paths can carry a selector such as `:raw` or `:50-80`.
 // - 'started' arrives before its parent task call's tool_execution_start: steps are not parent-first, link them by id.
 import { basename } from 'node:path'
-import type { Source, TraceStep } from '../../shared/agent'
+import type { ScoutActivity, Source, TraceStep, TurnActivity } from '../../shared/agent'
 import type { Frame } from './omp'
 
 type Args = Record<string, unknown>
@@ -68,3 +68,36 @@ export const withVia = (sources: Source[], trace: TraceStep[]): Source[] =>
     const step = trace.find((t) => t.kind === 'tool' && t.label.includes(s.path))
     return step ? { ...s, via: step.label } : s
   })
+
+/** the activity after one frame, or null when the frame changes nothing shown (message_update and the like) */
+export function nextActivity(a: TurnActivity, f: Frame, repos: string[]): TurnActivity | null {
+  if (f.type === 'message_end') {
+    const m = f.message as { role?: string; model?: string; usage?: { cost?: { total?: number } } } | undefined
+    if (m?.role !== 'assistant') return null
+    return { ...a, model: m.model ?? a.model, costUsd: a.costUsd + (m.usage?.cost?.total ?? 0) }
+  }
+  if (f.type === 'tool_execution_start') return { ...a, toolCount: a.toolCount + 1 }
+  const p = f.payload as { id?: string; progress?: Record<string, unknown>; event?: Frame } | undefined
+  const upsert = (id: string, change: (s: ScoutActivity) => ScoutActivity) => {
+    const old = a.scouts.find((s) => s.id === id) ?? { id, agent: 'scout', model: null, status: 'running', tool: null, toolCount: 0, costUsd: 0, durationMs: 0 }
+    return { ...a, scouts: [...a.scouts.filter((s) => s.id !== id), change(old)] }
+  }
+  if (f.type === 'subagent_progress' && p?.progress && typeof p.progress.id === 'string') {
+    const g = p.progress
+    return upsert(g.id as string, (s) => ({
+      ...s,
+      agent: typeof g.agent === 'string' ? g.agent : s.agent,
+      model: typeof g.resolvedModel === 'string' ? g.resolvedModel.replace(/:\w+$/, '') : s.model,
+      status: typeof g.status === 'string' ? g.status : s.status,
+      toolCount: typeof g.toolCount === 'number' ? g.toolCount : s.toolCount,
+      costUsd: typeof g.cost === 'number' ? g.cost : s.costUsd,
+      durationMs: typeof g.durationMs === 'number' ? g.durationMs : s.durationMs,
+    }))
+  }
+  if (f.type === 'subagent_event' && p?.id && p.event) {
+    const e = p.event
+    if (e.type === 'tool_execution_start') return upsert(p.id, (s) => ({ ...s, tool: describe(String(e.toolName), (e.args ?? {}) as Args, repos) }))
+    if (e.type === 'tool_execution_end') return upsert(p.id, (s) => ({ ...s, tool: null }))
+  }
+  return null
+}

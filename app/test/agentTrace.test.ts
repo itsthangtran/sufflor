@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { TraceStep } from '../src/shared/agent'
+import type { TraceStep, TurnActivity } from '../src/shared/agent'
 import type { Frame } from '../src/main/agent/omp'
-import { toSteps, withVia } from '../src/main/agent/trace'
+import { nextActivity, toSteps, withVia } from '../src/main/agent/trace'
 
 const repos = ['<REPO_REVENUE>', '<REPO_INVENTORY>']
 
@@ -37,4 +37,22 @@ it('ignores streaming updates', () => {
 it('names the step that found a source', () => {
   expect(withVia([{ path: 'repo-revenue/reports/Slicer.ts', line: 6 }], [{ id: 't', at: 0, kind: 'tool', label: 'Read repo-revenue/reports/Slicer.ts' }])[0].via)
     .toBe('Read repo-revenue/reports/Slicer.ts')
+})
+
+it('builds the live turn from recorded frames', () => {
+  const frames: Frame[] = JSON.parse(readFileSync(join(__dirname, 'fixtures/agent/omp-frames.json'), 'utf8'))
+  let a: TurnActivity = { startedAt: 0, model: null, toolCount: 0, costUsd: 0, scouts: [] }
+  let sawTool = false
+  for (const f of frames) {
+    a = nextActivity(a, f, repos) ?? a
+    if (a.scouts.some((s) => s.tool)) sawTool = true
+  }
+  expect(a.model).toBe('claude-sonnet-5-5')
+  expect(a.toolCount).toBeGreaterThanOrEqual(1)
+  expect(a.costUsd).toBeGreaterThan(0)
+  expect(a.scouts).toHaveLength(1)
+  expect(a.scouts[0]).toMatchObject({ agent: 'scout', status: 'completed', model: expect.stringContaining('haiku') })
+  expect(a.scouts[0].toolCount).toBeGreaterThanOrEqual(1)
+  expect(sawTool).toBe(true)
+  expect(nextActivity(a, { type: 'message_update' }, repos)).toBeNull()
 })

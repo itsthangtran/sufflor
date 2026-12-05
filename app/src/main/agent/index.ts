@@ -107,6 +107,23 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
     const live = agent.cards(meetingId)
     return live.length ? live : readCards(d.userData, meetingId)
   })
+  ipcMain.handle('agent:rate', (e, meetingId: unknown, cardId: unknown, rating: unknown, reason: unknown) => {
+    if (!ours(e) || !isId(meetingId) || !isId(cardId) || (rating !== 'useful' && rating !== 'wrong')) return false
+    if (!(reason === null || (typeof reason === 'string' && reason.length <= 300))) return false
+    const why = reason?.trim() || null
+    if (agent.rate(meetingId, cardId, rating, why)) return true
+    // a meeting from an earlier run: no live state, so rate the saved file
+    const cards = readCards(d.userData, meetingId)
+    const card = cards.find((c) => c.id === cardId)
+    if (!card) return false
+    card.rating = rating
+    if (why) card.reason = why
+    else delete card.reason
+    writeCards(d.userData, meetingId, cards)
+    console.info('AGENT', `rate ${cardId} ${rating}`)
+    send({ t: 'card', card })
+    return true
+  })
 
   return {
     started(m: { id: string; startedAt: number }) { active = m; begin() },

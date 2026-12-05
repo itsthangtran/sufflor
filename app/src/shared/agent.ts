@@ -44,6 +44,13 @@ export type Project = { name: string; markdown: string; repos: string[] }
 
 export type AgentStatus = 'idle' | 'thinking' | 'stopped' | 'error'
 
+/** one scout in the running turn, from omp's subagent_progress and its tool events */
+export type ScoutActivity = { id: string; agent: string; model: string | null; status: string; tool: string | null; toolCount: number; costUsd: number; durationMs: number }
+/** the running turn: the main agent's model, its own tool calls and cost, and its scouts */
+export type TurnActivity = { startedAt: number; model: string | null; toolCount: number; costUsd: number; scouts: ScoutActivity[] }
+
 export type AgentEvent =
   | { t: 'card'; card: Card }
   | { t: 'status'; meetingId: string; status: AgentStatus; message?: string }
+  /** null: no turn is running */
+  | { t: 'activity'; meetingId: string; turn: TurnActivity | null }
