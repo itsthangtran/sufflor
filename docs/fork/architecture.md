@@ -64,18 +64,18 @@ flowchart LR
   OMP --> Repos[(Project repositories)]
   OMP --> MCP[Allowlisted MCP tools]
   OMP -. refused .-> Denied[edit, write, bash, eval]
-  Runner -->|cards + trace| UI[Agent tab: live roster,<br/>evidence cards, trace]
+  Runner -->|cards + sessions| UI[Agent tab: prompts,<br/>live rows, session pane]
   Stop[Recording stops] -->|abort, end process| OMP
 ```
 
-- **Input.** The agent reads only final lines of the meeting being recorded, in batches, plus the project's Markdown context. Live words are not sent.
+- **Input.** The agent reads only final lines of the meeting being recorded, in batches, plus the project's Markdown context. Live words are not sent. A turn starts right after a line ending in a question mark, otherwise after 2 s without a new line, and at most 5 s after the first waiting line.
 - **Runtime.** One `omp --mode rpc` process per recorded meeting, using the user's own OMP setup: providers, model roles, logins, rules, hooks and MCP servers. Sufflor stores no credentials. The main agent runs on `anthropic/claude-sonnet-5-5` unless the Agent tab picks another model ([ADR-003](../decisions/ADR-003-agent-runtime.md) has the spike timings).
 - **Limits.**
   - Sufflor writes the overlay `<Sufflor data>/agent/omp-readonly.yml` at every start. It denies by name every tool that is not read-only, allows `task` and the MCP tools listed in `<Sufflor data>/agent/mcp-allow.txt`, and turns off background jobs. Names matter: OMP runs subagents in `yolo` mode, where only explicit denies hold.
   - Reads are not confined to the project's repositories, and `read` can fetch public URLs.
 - **Stop.** Ending the recording aborts the turn and ends the process; late results are dropped.
-- **Trace.** The per-card trace is built from OMP's execution events (`tool_execution_*`, `subagent_event`), not from model prose.
-- **Agent tab.** The note has an Agent tab next to Transcript and My notes. It opens when recording starts with a project set. While a turn runs it lists the turn and each scout with its model, current tool, tool count and cost, taken from OMP's `subagent_progress` events. Each card shows the lines it answers, with the question quoted verbatim, the sentence to say, the explanation, and its sources with the code the agent saw at the time. A card can be rated Useful or Wrong; `app/scripts/agent-latency.mjs` reports the useful share next to the latency.
+- **Sessions.** Each turn keeps the main agent's session and each scout's, rebuilt from OMP's message events (`message_end`, `subagent_event`), not from model prose. They are saved with the card, with text cut to 8000 characters.
+- **Agent tab.** The note has an Agent tab next to Transcript and My notes; it opens when recording starts with a project set. The main agent answers from the project context and what it found earlier when that is enough. Otherwise it first writes an INTENT line, which the tab shows at once as a checking card: what was asked and a holding sentence. The scout's answer then fills in the same card with an English line to say. Under each card, rows like OMP's show the main agent and each scout; a click opens that session in a pane on the right, live while the turn runs. A card can be rated Useful or Wrong; `app/scripts/agent-latency.mjs` reports the useful share and the latency of both stages.
 - **Failure.** A slow or failed agent, or a missing `omp`, never blocks the transcript.
 - **Replay.** `YOGURT_AGENT_REPLAY=<fixture.json>` feeds a fixture transcript instead of speech; with `YOGURT_FAKE=1`, `YOGURT_AGENT_FAKE_FRAMES=<omp-frames.json>` replays recorded OMP frames instead of starting `omp`. Card latency is real only at replay speed 1; do not measure a sped-up replay's log.
 
@@ -90,3 +90,5 @@ Measured in the proof of concept before the fork, on macOS 27 and Apple Silicon.
 | Speech to suggestion, p50, thin slice with a cloud LLM | 9.7 s, dominated by the LLM provider |
 
 The provider dominates latency, which is why Sufflor keeps upstream's Electron app and spends no effort on process architecture.
+
+The agent prompter, measured with the live revenue replay at speed 1 (`agentReplay.live`, Sonnet main agent, 2026-12-05): the checking card appeared after 3.8 s p50, and an answer that needed a scout after 23.4 s p50, above the 15 s target. A follow-up answered from earlier findings took 3.9 s. Most of the answer time is the scout turn.
