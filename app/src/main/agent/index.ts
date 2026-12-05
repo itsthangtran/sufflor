@@ -4,8 +4,9 @@ import { type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from 'ele
 import { type AgentEvent, DEFAULT_MODEL, type Project } from '../../shared/agent'
 import { isId } from '../ipcArgs'
 import type { Segment } from '../store'
+import { BRIEF_MAX, prepareBrief } from './brief'
 import { fakeSession } from './fakeSession'
-import { ensureAllow, listProjects, overlayPath, projectName, readAllow, readCards, readProject, readState, writeCards, writePromptFile, writeProject, writeState } from './files'
+import { ensureAllow, listProjects, overlayPath, projectName, readAllow, readBrief, readCards, readProject, readState, writeBrief, writeCards, writePromptFile, writeProject, writeState } from './files'
 import { findOmp, openReadonly, runnable } from './omp'
 import { parseProject, PROJECT_TEMPLATE } from './project'
 import { readReplay, scheduleReplay } from './replay'
@@ -45,7 +46,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
     if (!state.project) { send({ t: 'status', meetingId: a.id, status: 'error', message: 'Choose a project for this meeting' }); return }
     const parsed = parseProject(state.project, readProject(d.userData, state.project) ?? '', homedir())
     if ('error' in parsed) { send({ t: 'status', meetingId: a.id, status: 'error', message: parsed.error }); return }
-    agent.start(a.id, parsed.project, a.startedAt, readCards(d.userData, a.id))
+    agent.start(a.id, parsed.project, a.startedAt, readCards(d.userData, a.id), readBrief(d.userData, a.id))
     const replay = process.env.YOGURT_AGENT_REPLAY
     if (replay) cancelReplay = scheduleReplay(readReplay(replay), Number(process.env.YOGURT_AGENT_REPLAY_SPEED ?? 1), (l) => agent.final({ ...l, meetingId: a.id }))
   }
@@ -122,6 +123,38 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
     writeCards(d.userData, meetingId, cards)
     console.info('AGENT', `rate ${cardId} ${rating}`)
     send({ t: 'card', card })
+    return true
+  })
+
+  const preparing = new Set<string>() // one prepare at a time per meeting
+  ipcMain.handle('agent:brief:read', (e, meetingId: unknown) => (ours(e) && isId(meetingId) ? readBrief(d.userData, meetingId) : null))
+  ipcMain.handle('agent:brief:save', (e, meetingId: unknown, markdown: unknown) => {
+    if (!ours(e) || !isId(meetingId) || typeof markdown !== 'string' || markdown.length > BRIEF_MAX) return false
+    writeBrief(d.userData, meetingId, markdown)
+    agent.setBrief(meetingId, markdown)
+    return true
+  })
+  ipcMain.handle('agent:brief:prepare', async (e, meetingId: unknown, agenda: unknown) => {
+    if (!ours(e) || !isId(meetingId) || typeof agenda !== 'string' || !agenda.trim() || agenda.length > 5_000) return false
+    if (preparing.has(meetingId)) return false
+    preparing.add(meetingId)
+    send({ t: 'brief', meetingId, status: 'preparing' })
+    const t0 = Date.now()
+    try {
+      const state = readState(d.userData)
+      if (!state.project) throw new Error('Choose a project for this meeting')
+      const parsed = parseProject(state.project, readProject(d.userData, state.project) ?? '', homedir())
+      if ('error' in parsed) throw new Error(parsed.error)
+      const session = await open(parsed.project)
+      let markdown: string
+      try { markdown = await prepareBrief({ session, agenda, project: parsed.project }) } finally { await session.close().catch(() => {}) }
+      writeBrief(d.userData, meetingId, markdown)
+      agent.setBrief(meetingId, markdown)
+      console.info('AGENT', `brief ${Date.now() - t0} ms`)
+      send({ t: 'brief', meetingId, status: 'ready', markdown })
+    } catch (err) {
+      send({ t: 'brief', meetingId, status: 'error', message: err instanceof Error ? err.message : String(err) })
+    } finally { preparing.delete(meetingId) }
     return true
   })
 
