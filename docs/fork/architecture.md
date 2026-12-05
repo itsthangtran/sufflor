@@ -48,27 +48,34 @@ Sufflor and Yogurt have different bundle ids, data folders, MCP sockets and Bonj
 
 ## Meeting agent (in development)
 
-The [product requirements](prd.md) add a private meeting agent. It follows the discussion, sends read-only scouts into the project's repositories, and pushes suggestion cards with `file:line` sources and a trace of what it did. [ADR-003](../decisions/ADR-003-agent-runtime.md) records the runtime: the Claude Agent SDK, read-only by tool.
+The [product requirements](prd.md) add a private meeting agent. It follows the discussion, sends read-only scouts into the project's repositories, and pushes suggestion cards with `file:line` sources and a trace of what it did. [ADR-003](../decisions/ADR-003-agent-runtime.md) records the runtime: the user's installed Oh My Pi (`omp`) over RPC, read-only by approval.
 
 ```mermaid
 flowchart LR
-  ASR[ASR final lines] --> Agent
-  Replay[Replay of a fixture transcript<br/>development and tests] -.-> Agent
-  Ctx[Project context.md<br/>purpose, glossary, repos] --> Agent
-  subgraph Agent["app/src/main/agent"]
-    Batch[Batch new lines] --> Lead[Main agent<br/>no card, new card or update]
-    Lead -->|Agent tool| Scout[Scout subagent<br/>Read, Grep, Glob only]
+  ASR[ASR final lines] --> Runner
+  Replay[Replay of a fixture transcript<br/>development and tests] -.-> Runner
+  Ctx[Project context.md<br/>purpose, glossary, repos] --> Runner
+  subgraph Main["app/src/main/agent"]
+    Runner[Batch lines, cards, Stop]
   end
-  Scout --> Repos[(Project repositories)]
-  Lead -->|cards + SDK events| UI[Suggestion panel<br/>and per-card trace]
-  Stop[Recording stops] -->|abort| Agent
+  Runner -->|JSONL prompt over stdin| OMP[omp --mode rpc --no-ui<br/>+ read-only overlay]
+  OMP -->|session and subagent events| Runner
+  OMP --> Providers[Providers and roles<br/>from ~/.omp/agent/models.yml]
+  OMP --> Repos[(Project repositories)]
+  OMP --> MCP[Allowlisted MCP tools]
+  OMP -. refused .-> Denied[edit, write, bash, eval]
+  Runner -->|cards + trace| UI[Suggestion panel<br/>and per-card trace]
+  Stop[Recording stops] -->|abort, end process| OMP
 ```
 
 - **Input.** The agent reads only final lines of the meeting being recorded, in batches, plus the project's Markdown context. Live words are not sent.
-- **Limits.** Tools are limited to `Read`, `Grep` and `Glob`; a permission hook rejects paths whose realpath is outside the project's repositories; the user's own Claude settings are not loaded. The only network destination is Claude.
-- **Stop.** Ending the recording aborts the meeting's agent work; late results are dropped.
-- **Trace.** The per-card trace is built from the SDK's own execution events, not from model prose.
-- **Failure.** A slow or failed agent never blocks the transcript.
+- **Runtime.** One `omp --mode rpc` process per recorded meeting, using the user's own OMP setup: providers, model roles, logins, rules, hooks and MCP servers. Sufflor stores no credentials.
+- **Limits.**
+  - Sufflor writes the overlay `<Sufflor data>/agent/omp-readonly.yml` at every start. It denies by name every tool that is not read-only, allows `task` and the MCP tools listed in `<Sufflor data>/agent/mcp-allow.txt`, and turns off background jobs. Names matter: OMP runs subagents in `yolo` mode, where only explicit denies hold.
+  - Reads are not confined to the project's repositories, and `read` can fetch public URLs.
+- **Stop.** Ending the recording aborts the turn and ends the process; late results are dropped.
+- **Trace.** The per-card trace is built from OMP's execution events (`tool_execution_*`, `subagent_event`), not from model prose.
+- **Failure.** A slow or failed agent, or a missing `omp`, never blocks the transcript.
 
 ## Measurements behind the design
 

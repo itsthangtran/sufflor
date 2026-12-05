@@ -6,7 +6,7 @@ Sufflor is a hard fork of [Yogurt](https://github.com/FrigadeHQ/yogurt) (Frigade
 
 | Path | What it holds |
 |---|---|
-| `app/src/main/` | Electron main process: capture, ASR pipeline (`asr/`), store, chat and Ask, MCP, tray, updates. The meeting agent goes in `agent/` |
+| `app/src/main/` | Electron main process: capture, ASR pipeline (`asr/`), store, chat and Ask, MCP, tray, updates. The meeting agent goes in `agent/`; it drives the user's installed `omp` over RPC ([ADR-003](docs/decisions/ADR-003-agent-runtime.md)) |
 | `app/src/renderer/`, `app/src/preload/` | React UI and its bridge (`window.yogurt`) |
 | `app/src/engine/` | The local LLM worker |
 | `app/src/shared/` | Code shared by main and renderer |
@@ -51,6 +51,7 @@ cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-ma
 
 ## Pitfalls
 
+- The meeting agent needs Oh My Pi (`omp`) installed and logged in to a provider. It runs with the user's own `~/.omp` setup; never write to `~/.omp` from Sufflor or its tests (`omp` writing its own caches there is expected). Its read-only guarantee is the overlay Sufflor writes to `<Sufflor data>/agent/omp-readonly.yml`, which denies by name every tool that is not read-only: OMP runs subagents in `yolo` mode, so `--no-ui` alone does not stop them.
 - Never extract files from `app.asar` into the working tree (`asar extract-file` writes to the cwd; it once overwrote `app/package.json`). Read to stdout: `node -e "process.stdout.write(require('@electron/asar').extractFile(ASAR, 'package.json'))"`.
 - Local Mac builds must be signed with the self-signed `Sufflor Local` identity, not ad hoc. An ad-hoc signature changes on every build, so macOS drops the microphone and screen permissions. See [ADR-004](docs/decisions/ADR-004-local-signing.md).
 - Sufflor and an installed Yogurt run side by side with separate data. Never touch `~/Library/Application Support/Yogurt`.

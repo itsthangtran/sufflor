@@ -1,4 +1,4 @@
-# ADR-003: Meeting agent on the Claude Agent SDK, read-only by tool
+# ADR-003: Meeting agent runs on Oh My Pi over RPC, read-only by approval
 
 - Status: Accepted; a spike must confirm the items under "Revisit when" before the agent is built on it
 - Date: 2026-12-03, revised 2026-12-05
@@ -6,35 +6,49 @@
 
 ## Context
 
-The meeting agent ([requirements](../fork/prd.md)) watches the final transcript, sends scouts into the project's repositories and pushes suggestion cards with `file:line` sources. Its inputs (other people's speech, repository content, model output) are untrusted, so a prompt injection must not be able to read outside the approved repositories or send data anywhere but the model provider.
+The meeting agent ([requirements](../fork/prd.md)) watches the final transcript, sends scouts into the project's repositories and pushes suggestion cards with `file:line` sources. It needs several model providers chosen by role, and the owner wants it to use the same setup they already use with [Oh My Pi](https://github.com/can1357/oh-my-pi) (OMP): `models.yml` providers and roles, logins, rules, hooks and MCP servers. The agent must never edit files or run commands.
 
-The first attempt put authority in a Rust broker reached over XPC, with code-signature checks on both sides. It stalled on signing, certificates and signed-build verification before the agent produced a single suggestion. The proof of concept also measured speech to suggestion at 9.7 s p50, almost all of it the model provider, so process architecture does not move latency.
+Two earlier designs were dropped:
+- **A Rust broker over XPC.** It stalled on signing and certificates before producing a single suggestion.
+- **The Claude Agent SDK.** It needs a Claude credential the owner cannot get, and it speaks only Anthropic's protocol.
+
+OMP's own libraries (`@oh-my-pi/pi-ai`, `pi-agent-core`) cannot be embedded: they require Bun, ship TypeScript sources, and load a native addon, while Sufflor's main process runs Node inside Electron. OMP does have an RPC mode: newline-delimited JSON over stdio, with session events, subagent events and cancellation.
+
+The proof of concept measured speech to suggestion at 9.7 s p50, almost all of it waiting for the provider, so a separate process costs little.
 
 ## Decision
 
-- **Runtime:** the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`) in Electron main, in its own module `app/src/main/agent/`. The SDK provides the agent loop, subagents (`agents` option), file tools, cancellation (`abortController`) and execution events, which the trace view uses.
-- **Provider:** Claude only for the proof of concept. Authentication is the user's API key or, for personal use, a subscription token from `claude setup-token`, stored with Electron `safeStorage`.
-- **Read-only by tool:** the agent gets only `Read`, `Grep` and `Glob`, auto-approved with `permissionMode: 'dontAsk'`; `Bash`, `Write`, `Edit`, `WebFetch` and `WebSearch` are disallowed. A permission hook also rejects any path whose realpath is outside the project's repositories. The SDK must not load the user's own Claude settings, skills, hooks or MCP servers.
-- **Stop:** ending a recording aborts the meeting's agent work; results that arrive later are dropped.
+- **Runtime:** for each recorded meeting, Electron main starts one `omp --mode rpc --no-ui --no-session` process. Its working directory is the project's first repository; the others are added with `--add-dir`. Each batch of final transcript lines is one `prompt` in that session. The code lives in `app/src/main/agent/`.
+- **Providers, models, credentials:** owned by OMP (`~/.omp/agent/models.yml` and its credential store). Sufflor stores no token. The panel picks the main agent's model from OMP's `get_available_models`; scouts use the bundled `scout` agent and OMP's subagent defaults.
+- **The owner's setup applies:** rules, hooks, user-level MCP servers and context files load as in normal OMP use. Project-level `.mcp.json` files inside the meeting's repositories do not (`mcp.enableProjectConfig: false`).
+- **Read-only by name, written by Sufflor:** OMP runs with `--approval-mode always-ask` and an overlay `--config <Sufflor data>/agent/omp-readonly.yml` that Sufflor rewrites at every start. It:
+  - allows `task` and the MCP tools the owner lists in `<Sufflor data>/agent/mcp-allow.txt` (empty by default);
+  - denies by name every other tool the session offers that is not read-only: a fixed list (`edit`, `write`, `bash`, `eval`, `ast_edit`, `lsp`, `github`, …) plus any name found in `get_state`'s tool list at start, after which OMP is restarted once with the longer list;
+  - sets `async.enabled: false`, so a scout finishes inside its turn.
+
+  Names matter because OMP runs `task` subagents in `yolo` approval mode, where only an explicit `deny` holds; `--no-ui` refusal protects only the main agent.
+- **Trace:** built from OMP's own events: `tool_execution_start` and `tool_execution_end`, plus `subagent_event` frames.
+- **Stop:** ending a recording sends `abort`, closes stdin and ends the process; later results are dropped.
 
 ## Alternatives
 
-- **Rust broker over XPC** (the previous decision). Rejected: the infrastructure blocked any user value, and for a single-user app it guards against code running inside the app itself, which is not the threat. Tool-level limits block what prompt injection can actually reach.
-- **Own agent loop over a provider API.** Rejected: it rewrites what the SDK already provides. It is the path to take if several providers become a requirement.
-- **Headless CLI agents (`claude -p`, Codex) as scouts.** Rejected: one cold process per scout, output to parse, no parent-child events for the trace.
-- **Several providers now.** Deferred: the requirements ask for a user-selected provider; the proof of concept accepts Claude only.
+- **Port to Node (Vercel AI SDK, a `models.yml`-style config).** Deferred: it rewrites the provider work OMP already does well. It is the path to take when Sufflor is shared with people who do not run OMP.
+- **OMP with `--no-tools` and Sufflor's own read tools as host tools.** Rejected: it drops MCP, hooks and rules, which the owner wants.
+- **A macOS sandbox around `omp`.** Rejected: fragile, and it does not limit MCP tools.
+- **Claude Agent SDK, Rust broker.** See Context.
 
 ## Consequences
 
-- Little agent code to write; quality work goes into prompts, batching and the UI.
-- Sufflor is tied to Claude. Adding another provider means replacing the runtime inside `app/src/main/agent/`, including the event shape the trace is built from.
-- Read limits depend on SDK configuration being right. A misconfiguration is a real hole, so tests attempt out-of-scope reads.
-- If Sufflor is shared with other people or the agent gets write, shell or network tools, process or OS isolation has to be reconsidered.
+- Sufflor needs `omp` installed: it looks in `~/.bun/bin/omp`, then the login shell's `PATH`, and the panel can override the path. It checks the RPC protocol version in the `ready` frame.
+- Reads are not confined to the project's repositories. A prompt injection can make the agent read any file the user can read. With shell and write tools refused, the content can reach the model provider, the allowlisted MCP tools, and any URL the `read` tool fetches (OMP treats public web reads as read tier, and no setting turns that off). This deliberately relaxes PRD §6.
+- A tool added to OMP or an extension after a session starts is not denied until the next start.
+- The read-only list lives in Sufflor's code. A new read-only OMP tool stays denied until it is added there; an unknown tool is never allowed by default.
+- An OMP update can change the RPC protocol or its defaults. The spike's checks are kept as live tests, to rerun after updating OMP.
 
 ## Revisit when
 
-A spike in `pnpm dev` shows any of these:
+A spike shows any of these:
 
-1. `dontAsk` with the allowed tools and the path hook does not reject a read outside the repositories.
-2. The SDK cannot be kept from loading the user's own Claude settings.
-3. Start-up plus one scout turn makes the speech-to-card target (15 s p50) unreachable, even with one long-lived session per meeting.
+1. Under the overlay, an `edit`, `write`, `bash` or `eval` call, or a non-allowlisted MCP tool, runs, in the main agent or in a `task` subagent.
+2. `task` subagents cannot run, or their tool events do not stream over RPC.
+3. Start-up plus one scout turn makes the speech-to-card target (15 s p50) unreachable, even with one long-lived process per meeting.

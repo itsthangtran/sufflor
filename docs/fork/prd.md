@@ -66,10 +66,11 @@ The app owns data permissions, session separation and cancellation. The runtime,
 ## 8. Implementation decisions
 
 - **Platform, capture and ASR:** decided. Sufflor is a hard fork of Yogurt for macOS ([ADR-002](../decisions/ADR-002-hard-fork.md)): Electron, on-device capture without a bot, and Yogurt's local ASR, whose final lines feed the agent ([ADR-001](../decisions/ADR-001-asr.md)).
-- **Runtime:** decided. The Claude Agent SDK runs in Electron main, read-only by tool: `Read`, `Grep` and `Glob` within the project's repositories, nothing else ([ADR-003](../decisions/ADR-003-agent-runtime.md)). The app keeps ownership of session and trace links.
-- **Provider:** the proof of concept uses Claude only. The user-selected provider and custom endpoint in §2.3 are deferred.
+- **Runtime:** decided. The agent runs on the user's installed Oh My Pi over RPC, read-only by approval ([ADR-003](../decisions/ADR-003-agent-runtime.md)). The app keeps ownership of session and trace links.
+- **Provider:** providers, model roles and credentials come from the user's Oh My Pi setup, which covers §2.3's user-selected providers and custom endpoints. The panel picks the main agent's model.
+- **Read scope:** relaxed from §6. The agent may read outside the project's repositories and fetch public URLs with OMP's `read`, but it cannot write or run commands; data can reach only the model provider, those URLs and MCP tools the user allowlists.
 - **Workspace:** a project is one Markdown context file the user writes (purpose, glossary, repositories to read). The user picks the project for a meeting in the suggestion panel.
 - **When cards appear:** the main agent looks at each batch of new final lines and creates a card only for a new technical topic or a technical question; the same topic updates its card; otherwise it stays silent.
 - **UI:** a suggestion panel next to the transcript. Each card opens its own trace branch, drawn like hoangthoughts.com: the card on one side, curved links to its subagent, tool and evidence steps on the other. Navigating back from evidence to the transcript is deferred.
-- **Deferred in the proof of concept:** post-meeting questions that read repositories (§5), several providers, Windows and Linux.
+- **Deferred in the proof of concept:** post-meeting questions that read repositories (§5), Windows and Linux, and running without Oh My Pi installed.
 - **Quality:** Synthetic acceptance does not prove real capture isolation, provider policy compatibility or useful latency during a live call. Measure latency on the real app; the proof of concept targets 15 s p50 from speech to card.
