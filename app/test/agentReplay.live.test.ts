@@ -58,6 +58,6 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('agent replay, live', () =
     expect(quoted, 'at least one card quotes the meeting verbatim').toBeGreaterThanOrEqual(1)
     const intents = new Set(events.flatMap((e) => (e.t === 'card' && e.card.stage === 'checking' ? [e.card.id] : [])))
     console.log(`INTENTS ${intents.size}/${cards.length}`)
-    expect(intents.size, 'at least one card showed what was asked before the scouts answered').toBeGreaterThanOrEqual(1)
+    expect(intents.size, 'at least one card showed what was asked before the answer').toBeGreaterThanOrEqual(1)
   }, 300_000)
 })

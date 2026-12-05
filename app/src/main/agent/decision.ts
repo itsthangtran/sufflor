@@ -20,7 +20,7 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 
 export type Intent = { update: string | null; topic: string; quote: string | null; say: string }
 
-/** the main agent's INTENT line, written before it calls the task tool; null when the text has none or it is unreadable */
+/** the main agent's INTENT line, written before its first tool call; null when the text has none or it is unreadable */
 export function parseIntent(reply: string): Intent | null {
   const m = /^INTENT\s+(\{.*\})\s*$/m.exec(reply)
   if (!m) return null

@@ -75,7 +75,7 @@ flowchart LR
   - Reads are not confined to the project's repositories, and `read` can fetch public URLs.
 - **Stop.** Ending the recording aborts the turn and ends the process; late results are dropped.
 - **Sessions.** Each turn keeps the main agent's session and each scout's, rebuilt from OMP's message events (`message_end`, `subagent_event`), not from model prose. They are saved with the card, with text cut to 8000 characters.
-- **Agent tab.** The note has an Agent tab next to Transcript and My notes; it opens when recording starts with a project set. The main agent answers from the project context and what it found earlier when that is enough. Otherwise it first writes an INTENT line, which the tab shows at once as a checking card: what was asked and a holding sentence. The scout's answer then fills in the same card with an English line to say. Under each card, rows like OMP's show the main agent and each scout; a click opens that session in a pane on the right, live while the turn runs. A card can be rated Useful or Wrong; `app/scripts/agent-latency.mjs` reports the useful share and the latency of both stages.
+- **Agent tab.** The note has an Agent tab next to Transcript and My notes; it opens when recording starts with a project set. The main agent answers from the project context and what it found earlier when that is enough. Otherwise it first writes an INTENT line, which the tab shows at once as a checking card: what was asked and a holding sentence. It then searches the repositories itself with `grep`, `find` and `read` rather than starting a scout, and its answer fills in the same card with an English line to say. Under each card, rows like OMP's show the main agent and any scout; a click opens that session in a pane on the right, live while the turn runs. A card can be rated Useful or Wrong; `app/scripts/agent-latency.mjs` reports the useful share and the latency of both stages.
 - **Failure.** A slow or failed agent, or a missing `omp`, never blocks the transcript.
 - **Replay.** `YOGURT_AGENT_REPLAY=<fixture.json>` feeds a fixture transcript instead of speech; with `YOGURT_FAKE=1`, `YOGURT_AGENT_FAKE_FRAMES=<omp-frames.json>` replays recorded OMP frames instead of starting `omp`. Card latency is real only at replay speed 1; do not measure a sped-up replay's log.
 
@@ -91,4 +91,11 @@ Measured in the proof of concept before the fork, on macOS 27 and Apple Silicon.
 
 The provider dominates latency, which is why Sufflor keeps upstream's Electron app and spends no effort on process architecture.
 
-The agent prompter, measured with the live revenue replay at speed 1 (`agentReplay.live`, Sonnet main agent, 2026-12-05): the checking card appeared after 3.8 s p50, and an answer that needed a scout after 23.4 s p50, above the 15 s target. A follow-up answered from earlier findings took 3.9 s. Most of the answer time is the scout turn.
+The agent prompter, measured with the live revenue replay at speed 1 (`agentReplay.live`, Sonnet main agent, 2026-12-05):
+
+| Lookup | Checking card, p50 | Answer, p50 |
+|---|---|---|
+| A scout subagent searches | 3.8 s | 23.4 s |
+| The main agent searches with `grep`, `find` and `read` (two runs) | 4.2 s, 3.6 s | 6.6 s, 7.1 s |
+
+The scout turn took most of the answer time, so the main agent now searches itself. A follow-up answered from earlier findings takes about 4–5 s.
