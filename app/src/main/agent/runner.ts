@@ -49,8 +49,9 @@ export function createAgent(d: AgentDeps) {
   const status = (s: State, st: 'idle' | 'thinking' | 'stopped' | 'error', message?: string) =>
     d.emit({ t: 'status', meetingId: s.id, status: st, ...(message ? { message } : {}) })
   const backup = new Map<string, Card>() // a card's answer before a follow-up INTENT replaced it with a holding line
-  /** a checking card whose turn ended without an answer: an earlier answer comes back, a new card becomes unanswered */
+  /** a turn that ended without a final answer: a checking card gets its earlier answer back or becomes unanswered; a partial answer stands as the answer, unconfirmed */
   const unanswered = (s: State, c: Card | undefined) => {
+    if (c?.stage === 'partial') { delete c.stage; d.emit({ t: 'card', card: { ...c } }); return }
     if (c?.stage !== 'checking') return
     const old = backup.get(c.id)
     backup.delete(c.id)
@@ -106,7 +107,9 @@ export function createAgent(d: AgentDeps) {
       }
       const omp = s.omp
       if (s.stopped) { await omp.close(); return false }
-      const text = buildPrompt({ project: s.project, first: s.first, brief: s.first || s.briefPending ? s.brief : null, batch, cards: s.cards, recent: s.recent })
+      // an emptied brief must still reach the session, or it keeps answering from the old one
+      const brief = s.briefPending ? s.brief || '(none; ignore any earlier brief)' : s.first ? s.brief : null
+      const text = buildPrompt({ project: s.project, first: s.first, brief, batch, cards: s.cards, recent: s.recent })
       s.first = false
       s.briefPending = false
       s.recent = [...s.recent, ...batch].slice(-10)
@@ -188,11 +191,13 @@ export function createAgent(d: AgentDeps) {
 
   /** the session's context size after a turn, from omp's get_state; past rotateAtTokens a fresh session opens in the background */
   async function measure(s: State) {
-    const r = await s.omp?.request?.({ type: 'get_state' }, 5000).catch(() => null)
+    const omp = s.omp
+    const r = await omp?.request?.({ type: 'get_state' }, 5000).catch(() => null)
     const u = (r?.data as { contextUsage?: { tokens?: number; contextWindow?: number } } | undefined)?.contextUsage
     if (typeof u?.tokens !== 'number' || typeof u.contextWindow !== 'number') return
     console.info('AGENT', `context ${u.tokens} of ${u.contextWindow}`) // read by scripts/agent-latency.mjs
-    if (u.tokens < rotateAt || s.standby || s.standbyOpening) return
+    // a stopped meeting or a session already replaced needs no standby
+    if (s.stopped || s.omp !== omp || u.tokens < rotateAt || s.standby || s.standbyOpening) return
     s.standbyOpening = true
     d.open(s.project).then((next) => { if (s.stopped) void next.close().catch(() => {}); else s.standby = next })
       .catch((e) => console.info('AGENT', 'standby failed: ' + String(e))) // the current session keeps working
@@ -208,7 +213,7 @@ export function createAgent(d: AgentDeps) {
     const batch = s.pending.splice(0)
     status(s, 'thinking')
     let failed = false
-    try { failed = await turn(s, batch); if (!failed) await measure(s) } finally {
+    try { failed = await turn(s, batch); if (!failed) void measure(s) } finally {
       s.running = false
       if (!s.stopped) {
         if (!failed) status(s, 'idle')
@@ -255,6 +260,7 @@ export function createAgent(d: AgentDeps) {
       if (old && !old.stopped) void stop(meetingId)
       const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, brief: brief ?? null, briefPending: false, omp: null, opening: null, running: false, stopped: false, standby: null, standbyOpening: false, recent: [], timer: undefined, cap: undefined }
       for (const c of s.cards) if (c.stage === 'checking') c.stage = 'unanswered' // saved mid-turn, by a rating, before a crash
+      for (const c of s.cards) if (c.stage === 'partial') delete c.stage
       states.set(meetingId, s)
       status(s, 'idle')
     },

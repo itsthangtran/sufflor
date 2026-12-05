@@ -398,11 +398,12 @@ it('shows a partial answer in the checking card, then completes it', async () =>
   ])
 })
 
-it('keeps a partial answer when the turn ends without a final one', async () => {
+it('keeps a partial answer as the answer when the turn ends without a final one', async () => {
   const { agent, f } = setup()
   f.answers.push([answerLine(), ...reply('```json\n{"action":"none"}\n```')])
   await batch(agent, 'a')
-  expect(agent.cards(M)).toMatchObject([{ id: 'c1', stage: 'partial', say: 'Date only so far; let me check region.' }])
+  expect(agent.cards(M)).toMatchObject([{ id: 'c1', say: 'Date only so far; let me check region.' }])
+  expect(agent.cards(M)[0].stage).toBeUndefined()
 })
 
 it('sends the brief with the first prompt and a changed brief once with the next', async () => {
