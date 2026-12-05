@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -53,6 +53,9 @@ it('builds arguments and finds no omp where there is none', () => {
   expect(args).toEqual(expect.arrayContaining(['--add-dir', '/b', '--model', 'cpa/x', '--approval-mode', 'always-ask']))
   expect(args).not.toContain('/a')
   expect(findOmp('/nonexistent', mkdtempSync(join(tmpdir(), 'home-')), '/bin/false', [])).toBeNull()
+  const folder = join(mkdtempSync(join(tmpdir(), 'omp-dir-')), 'omp')
+  mkdirSync(folder)
+  expect(findOmp(folder, mkdtempSync(join(tmpdir(), 'home-')), '/bin/false', [])).toBeNull()
 })
 
 it('flags tools that are neither read-only, allowed nor denied', () => {

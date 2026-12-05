@@ -1,4 +1,3 @@
-import { accessSync, constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute } from 'node:path'
 import { type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from 'electron'
@@ -7,7 +6,7 @@ import { isId } from '../ipcArgs'
 import type { Segment } from '../store'
 import { fakeSession } from './fakeSession'
 import { ensureAllow, listProjects, overlayPath, projectName, readAllow, readCards, readProject, readState, writeCards, writePromptFile, writeProject, writeState } from './files'
-import { findOmp, openReadonly } from './omp'
+import { findOmp, openReadonly, runnable } from './omp'
 import { parseProject, PROJECT_TEMPLATE } from './project'
 import { readReplay, scheduleReplay } from './replay'
 import { createAgent } from './runner'
@@ -82,7 +81,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   ipcMain.handle('agent:omp:set', (e, path: unknown) => {
     // the renderer picks which binary runs: only an absolute, executable file named omp
     if (!ours(e) || typeof path !== 'string' || !isAbsolute(path) || basename(path) !== 'omp') return false
-    try { accessSync(path, constants.X_OK) } catch { return false }
+    if (!runnable(path)) return false
     writeState(d.userData, { ...readState(d.userData), ompPath: path })
     bin = undefined
     return true

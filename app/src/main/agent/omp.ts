@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { accessSync, constants, writeFileSync } from 'node:fs'
+import { accessSync, constants, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /** tools that only read; task runs subagents, which get the same denies */
@@ -30,7 +30,8 @@ export function readonlyOverlay(deny: string[], allow: string[]): string {
 export const unsafeTools = (names: string[], allow: string[], denied: string[]) =>
   names.filter((n) => !READ_TOOLS.has(n) && !allow.includes(n) && !denied.includes(n))
 
-const runnable = (p: string) => { try { accessSync(p, constants.X_OK); return true } catch { return false } }
+/** an executable file; folders have the execute bit too */
+export const runnable = (p: string) => { try { accessSync(p, constants.X_OK); return statSync(p).isFile() } catch { return false } }
 
 /** the omp binary: the configured path, ~/.bun/bin/omp, fixed paths, then the login shell's PATH (an app opened from Finder has no shell PATH) */
 export function findOmp(configured: string | null, home: string, shell = process.env.SHELL || '/bin/zsh', fixed = ['/opt/homebrew/bin/omp', '/usr/local/bin/omp']): string | null {
@@ -170,7 +171,9 @@ export async function openReadonly(p: {
 }): Promise<OmpSession> {
   for (let attempt = 0; ; attempt++) {
     const denied = [...STATIC_DENY, ...p.deny]
-    writeFileSync(p.overlayFile, readonlyOverlay(denied, p.allow))
+    // write and rename: another omp starting at the same time must never read a half-written overlay
+    writeFileSync(p.overlayFile + '.tmp', readonlyOverlay(denied, p.allow))
+    renameSync(p.overlayFile + '.tmp', p.overlayFile)
     const s = await openOmp({ bin: p.bin, cwd: p.repos[0], onLog: p.onLog, args: ompArgs({ repos: p.repos, overlay: p.overlayFile, promptFile: p.promptFile, model: p.model }) })
     let unsafe: string[]
     try {
