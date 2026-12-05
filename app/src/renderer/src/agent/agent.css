@@ -17,3 +17,17 @@
 .agent-trace-kind { flex: none; font-size: 10px; color: var(--color-muted); text-transform: uppercase; letter-spacing: .04em; }
 .agent-trace-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-trace-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: currentColor; stroke-opacity: .35; stroke-width: 1; }
+.agent-tab { display: flex; flex-direction: column; gap: 16px; padding-block: 8px 24px; }
+.agent-settings select, .agent-settings input { width: auto; max-width: 260px; }
+.agent-live { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 10px; font-size: 12px; }
+.agent-live-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); }
+.agent-live-tool { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.agent-card-grid { position: relative; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 48px; row-gap: 8px; }
+@media (max-width: 760px) { .agent-card-grid { grid-template-columns: minmax(0, 1fr); } .agent-card-links { display: none; } }
+.agent-card-grid mark { background: var(--color-accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
+.agent-card-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: currentColor; stroke-opacity: .35; stroke-width: 1; }
+.agent-card [data-testid="agent-card-source"] { font-family: ui-monospace, monospace; font-size: 11px; text-align: start; }
+.agent-card pre { font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.5; overflow-x: auto; padding: 8px; border: 1px solid var(--color-line); border-radius: 6px; }
+.agent-card pre .hit { background: var(--color-accent-soft); }
+.agent-card button[aria-pressed="true"] { border-color: var(--color-accent); }
+.agent-unread { margin-inline-start: 6px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--color-accent); color: var(--color-float); font-size: 10px; line-height: 16px; text-align: center; display: inline-block; }
