@@ -63,3 +63,18 @@ test('stays hidden in fake mode without a project', async () => {
   await start(app, page)
   await expect(page.getByTestId('agent-panel')).toHaveCount(0)
 })
+
+test('opens the card\'s trace branch', async () => {
+  const { app, page } = await launch(agentEnv, seedProject)
+  await start(app, page)
+  const card = page.getByTestId('agent-card').first()
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await card.getByTestId('agent-card-trace').click()
+  const trace = page.getByTestId('agent-trace')
+  await expect(trace).toBeVisible()
+  const steps = trace.getByTestId('agent-trace-step')
+  expect(await steps.count()).toBeGreaterThanOrEqual(2)
+  await expect(trace.getByTestId('agent-trace-link')).toHaveCount(await steps.count())
+  expect(await trace.locator('[data-testid="agent-trace-step"][data-kind="tool"], [data-testid="agent-trace-step"][data-kind="subagent"]').count()).toBeGreaterThan(0)
+  await page.screenshot({ path: test.info().outputPath('agent-trace.png') })
+})

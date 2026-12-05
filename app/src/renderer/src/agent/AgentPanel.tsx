@@ -3,6 +3,7 @@ import './agent.css'
 import { useEffect, useState } from 'react'
 import { type AgentEvent, type Card, DEFAULT_MODEL } from '../../../shared/agent'
 import { AgentCard } from './AgentCard'
+import { AgentTrace } from './AgentTrace'
 
 type Status = { fake: boolean; omp: string | null; project: string | null; projects: string[]; model: string | null }
 type Editing = { name: string; markdown: string; error?: string }
@@ -108,7 +109,7 @@ export function AgentPanel({ meetingId, recording }: { meetingId: string; record
         : [...cards].sort((a, b) => b.updatedAt - a.updatedAt).map((c) => (
           <div key={c.id}>
             <AgentCard card={c} tracing={tracing === c.id} onTrace={() => setTracing((t) => (t === c.id ? null : c.id))} />
-            {tracing === c.id && <div data-testid="agent-trace" />}
+            {tracing === c.id && <AgentTrace card={c} />}
           </div>
         ))}
     </aside>
