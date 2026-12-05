@@ -8,6 +8,8 @@ import type { AgentSession } from './runner'
 /** fake mode recognises a prepare prompt by this marker */
 export const PREPARE_MARKER = 'PREPARE_BRIEF'
 export const BRIEF_MAX = 20_000
+/** the brief session's system prompt; the live meeting prompt would ask it for INTENT lines and a JSON decision */
+export const BRIEF_SYSTEM_PROMPT = "You are Sufflor's meeting brief writer. You never edit files or run commands. Follow the instructions in each message and reply with Markdown only."
 
 export const PREPARE_PROMPT = [
   PREPARE_MARKER,

@@ -4,7 +4,7 @@ import { type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from 'ele
 import { type AgentEvent, DEFAULT_MODEL, type Project } from '../../shared/agent'
 import { isId } from '../ipcArgs'
 import type { Segment } from '../store'
-import { BRIEF_MAX, prepareBrief } from './brief'
+import { BRIEF_MAX, BRIEF_SYSTEM_PROMPT, prepareBrief } from './brief'
 import { fakeSession } from './fakeSession'
 import { ensureAllow, listProjects, overlayPath, projectName, readAllow, readBrief, readCards, readProject, readState, writeBrief, writeCards, writePromptFile, writeProject, writeState } from './files'
 import { findOmp, openReadonly, runnable } from './omp'
@@ -20,13 +20,13 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   let bin: string | null | undefined
   const ompBin = () => (bin === undefined ? (bin = findOmp(readState(d.userData).ompPath, homedir())) : bin)
   const deny: string[] = [] // grows when omp offers unknown tools; kept for the app's lifetime
-  const start = (repos: string[]) => {
+  const start = (repos: string[], promptFile: string) => {
     const b = ompBin()
     if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in the Agent tab.')
-    return openReadonly({ bin: b, repos, overlayFile: overlayPath(d.userData), promptFile: writePromptFile(d.userData), model: readState(d.userData).model ?? DEFAULT_MODEL, allow: readAllow(d.userData), deny, onLog: (l) => console.info('OMP', l) })
+    return openReadonly({ bin: b, repos, overlayFile: overlayPath(d.userData), promptFile, model: readState(d.userData).model ?? DEFAULT_MODEL, allow: readAllow(d.userData), deny, onLog: (l) => console.info('OMP', l) })
   }
-  const open = async (project: Project) => {
-    if (!d.fake) return start(project.repos)
+  const open = async (project: Project, brief = false) => {
+    if (!d.fake) return start(project.repos, brief ? writePromptFile(d.userData, 'brief-prompt.md', BRIEF_SYSTEM_PROMPT) : writePromptFile(d.userData))
     // fake mode never starts the real omp
     const frames = process.env.YOGURT_AGENT_FAKE_FRAMES
     if (!frames) throw new Error('Fake mode needs YOGURT_AGENT_FAKE_FRAMES')
@@ -54,7 +54,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   const ours = (e: IpcMainInvokeEvent) => e.sender === d.win()?.webContents
   let models: Promise<string[]> | null = null // one omp start at a time
   const listModels = async () => {
-    const s = await start([homedir()])
+    const s = await start([homedir()], writePromptFile(d.userData))
     try {
       const r = await s.request({ type: 'get_available_models' }, 120_000)
       // only provider and id: other fields (headers) can hold credentials
@@ -145,7 +145,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
       if (!state.project) throw new Error('Choose a project for this meeting')
       const parsed = parseProject(state.project, readProject(d.userData, state.project) ?? '', homedir())
       if ('error' in parsed) throw new Error(parsed.error)
-      const session = await open(parsed.project)
+      const session = await open(parsed.project, true)
       let markdown: string
       try { markdown = await prepareBrief({ session, agenda, project: parsed.project }) } finally { await session.close().catch(() => {}) }
       writeBrief(d.userData, meetingId, markdown)

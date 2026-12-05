@@ -15,12 +15,14 @@ export function AgentBrief({ meetingId }: { meetingId: string }) {
     setAgenda('')
     setBrief(null)
     setStatus(null)
-    void agent.briefRead(meetingId).then((b) => { if (b) { setBrief(b); setStatus({ status: 'ready' }) } })
-    return agent.onEvent((e) => {
+    let live = true // a read that lands after a switch to another meeting must not show or save its brief there
+    void agent.briefRead(meetingId).then((b) => { if (live && b) { setBrief(b); setStatus({ status: 'ready' }) } })
+    const off = agent.onEvent((e) => {
       if (e.t !== 'brief' || e.meetingId !== meetingId) return
       setStatus({ status: e.status, message: e.message })
       if (e.markdown != null) setBrief(e.markdown)
     })
+    return () => { live = false; off() }
   }, [meetingId])
   return <AgentBriefView agenda={agenda} brief={brief} status={status} onAgenda={setAgenda} onBrief={setBrief}
     onPrepare={() => void agent.briefPrepare(meetingId, agenda)} onSave={() => void agent.briefSave(meetingId, brief ?? '')} />

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../src/shared/agent'
 import { writePromptFile } from '../src/main/agent/files'
-import { prepareBrief } from '../src/main/agent/brief'
+import { BRIEF_SYSTEM_PROMPT, prepareBrief } from '../src/main/agent/brief'
 import { findOmp, openReadonly } from '../src/main/agent/omp'
 import { parseProject, PROJECT_TEMPLATE } from '../src/main/agent/project'
 import { readReplay, scheduleReplay } from '../src/main/agent/replay'
@@ -34,7 +34,7 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('agent long replay, live',
     })
     let brief: string | null = null
     if (process.env.SUFFLOR_LIVE_BRIEF === '1') {
-      const session = await openReadonly({ bin, repos, overlayFile: join(userData, 'overlay-brief.yml'), promptFile: writePromptFile(userData), allow: [], deny: [] })
+      const session = await openReadonly({ bin, repos, overlayFile: join(userData, 'overlay-brief.yml'), promptFile: writePromptFile(userData, 'brief-prompt.md', BRIEF_SYSTEM_PROMPT), allow: [], deny: [] })
       const t0 = Date.now()
       try { brief = await prepareBrief({ session, agenda: readFileSync(join(fixtures, 'agenda-long.md'), 'utf8'), project: parsed.project }) } finally { await session.close() }
       console.log(`BRIEF ${Date.now() - t0} ms ${brief.length} chars`)

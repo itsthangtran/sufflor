@@ -49,7 +49,8 @@ export function parseDecision(reply: string, repos: string[]): { action: 'none';
     if (sources.length >= 6) break
     if (typeof s?.path !== 'string' || !Number.isInteger(s.line) || s.line < 1) continue
     const p = s.path.replace(/:\d+(-\d+)?$/, '')
-    const resolved = isAbsolute(p) ? p : repos.map((r) => join(r, p)).find((c) => existsSync(c))
+    // relative to a repo, or <repo folder>/<path> as saved cards and the brief write it
+    const resolved = isAbsolute(p) ? p : [...repos.map((r) => join(r, p)), ...repos.filter((r) => p.startsWith(basename(r) + '/')).map((r) => join(r, p.slice(basename(r).length + 1)))].find((c) => existsSync(c))
     const repo = resolved ? insideRepos(resolved, repos) : null
     if (!resolved || !repo) continue
     sources.push({ path: basename(repo) + '/' + relative(realpathSync.native(repo), realpathSync.native(resolved)), line: s.line })

@@ -57,9 +57,9 @@ export function readAllow(userData: string): string[] {
   return text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && /^mcp__[A-Za-z0-9_.-]+$/.test(l))
 }
 
-export function writePromptFile(userData: string): string {
-  const p = join(agentDir(userData), 'prompt.md')
-  writeFileSync(p, SYSTEM_PROMPT)
+export function writePromptFile(userData: string, name = 'prompt.md', text = SYSTEM_PROMPT): string {
+  const p = join(agentDir(userData), name)
+  writeFileSync(p, text)
   return p
 }
 
