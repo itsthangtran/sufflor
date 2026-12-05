@@ -384,3 +384,23 @@ it('logs the context size after a turn', async () => {
   expect(log).toHaveBeenCalledWith('AGENT', 'context 31000 of 200000')
   log.mockRestore()
 })
+
+const answerLine = (o: Record<string, unknown> = {}): Frame => ({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'ANSWER ' + JSON.stringify({ update: null, topic: 'Slicer', quote: null, say: 'Date only so far; let me check region.', ...o }) }, { type: 'toolCall' }] } })
+
+it('shows a partial answer in the checking card, then completes it', async () => {
+  const { agent, f } = setup()
+  f.answers.push([intent(), answerLine(), ...reply(decision())])
+  await batch(agent, 'can we filter by region?')
+  expect(cards().map((c) => [c.id, c.stage ?? 'answered', c.say])).toEqual([
+    ['c1', 'checking', 'Let me check.'],
+    ['c1', 'partial', 'Date only so far; let me check region.'],
+    ['c1', 'answered', 'It has no region filter.'],
+  ])
+})
+
+it('keeps a partial answer when the turn ends without a final one', async () => {
+  const { agent, f } = setup()
+  f.answers.push([answerLine(), ...reply('```json\n{"action":"none"}\n```')])
+  await batch(agent, 'a')
+  expect(agent.cards(M)).toMatchObject([{ id: 'c1', stage: 'partial', say: 'Date only so far; let me check region.' }])
+})

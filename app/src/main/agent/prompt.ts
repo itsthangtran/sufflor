@@ -9,6 +9,7 @@ export const SYSTEM_PROMPT = [
   'If the project context or what you found earlier in this conversation already answers it, answer directly without tools.',
   'Otherwise search the repositories yourself with grep, find and read: a few targeted calls, run in parallel when you can. Do not use the task tool. Cite only path:line you read, as absolute paths. Never invent a path or line.',
   'Before your first tool call, first write exactly one line: INTENT {"update":null,"topic":"","quote":"","say":""}. Here "say" is a short English holding sentence, such as "Good question, let me check the sync job.", and "update" is the id of the card it continues, or null.',
+  'When you know part of the answer but still need to check the rest, write exactly one line: ANSWER {"update":null,"topic":"","quote":"","say":""}. Here "say" says what you know so far and, in natural spoken English, what you are still checking (for example "It retries with exponential backoff; let me double-check how many times."). Then keep looking; your final JSON completes the card.',
   'If the code does not support the answer, set "grounded" to false.',
   '"quote" is the question or topic copied word for word from the new lines (no paraphrase), or null.',
   '"say" is one or two natural spoken English sentences, in the first person, that the person can say out loud as the answer.',

@@ -20,9 +20,9 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 
 export type Intent = { update: string | null; topic: string; quote: string | null; say: string }
 
-/** the main agent's INTENT line, written before its first tool call; null when the text has none or it is unreadable */
-export function parseIntent(reply: string): Intent | null {
-  const m = /^INTENT\s+(\{.*\})\s*$/m.exec(reply)
+/** the main agent's INTENT line (written before its first tool call) or ANSWER line (what it knows so far, before it checks more); null when the text has none or it is unreadable */
+export function parseIntent(reply: string, tag: 'INTENT' | 'ANSWER' = 'INTENT'): Intent | null {
+  const m = new RegExp(`^${tag}\\s+(\\{.*\\})\\s*$`, 'm').exec(reply)
   if (!m) return null
   let d: Record<string, unknown>
   try { d = JSON.parse(m[1]) } catch { return null }

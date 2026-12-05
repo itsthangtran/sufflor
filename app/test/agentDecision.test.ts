@@ -65,3 +65,9 @@ it('reads no intent from a reply without the line', () => {
 it('reads no intent without a holding sentence', () => {
   expect(parseIntent('INTENT {"topic":"Slicer","say":""}')).toBeNull()
 })
+
+it('reads an ANSWER line, not an INTENT line, when asked for one', () => {
+  const reply = 'INTENT {"topic":"Sync","say":"Let me check."}\nANSWER {"update":"c1","topic":"Sync","quote":null,"say":"It retries with backoff; let me check how many times."}'
+  expect(parseIntent(reply, 'ANSWER')).toEqual({ update: 'c1', topic: 'Sync', quote: null, say: 'It retries with backoff; let me check how many times.' })
+  expect(parseIntent('INTENT {"topic":"Sync","say":"Let me check."}', 'ANSWER')).toBeNull()
+})

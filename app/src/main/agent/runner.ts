@@ -53,14 +53,15 @@ export function createAgent(d: AgentDeps) {
     d.emit({ t: 'card', card: { ...(old ?? c) } })
   }
 
-  /** stage one: what was asked and a holding line, shown while the scouts look */
-  function checking(s: State, batch: Line[], i: Intent, latencyMs: number): Card {
+  /** an early card before the final answer: "checking" from the INTENT line (what was asked and a holding line), "partial" from an ANSWER line (what is known so far) */
+  function early(s: State, batch: Line[], i: Intent, latencyMs: number, stage: 'checking' | 'partial', made?: Card): Card {
     const heard = batch.slice(-4)
-    const fields = { topic: i.topic, say: i.say, heard, quote: verbatim(i.quote, heard), stage: 'checking' as const, updatedAt: now() }
-    const existing = i.update ? s.cards.find((c) => c.id === i.update) : undefined
+    const fields = { topic: i.topic, say: i.say, heard, quote: verbatim(i.quote, heard), stage, updatedAt: now() }
+    const existing = made ?? (i.update ? s.cards.find((c) => c.id === i.update) : undefined)
     let card: Card
     if (existing) {
       if (!existing.stage) backup.set(existing.id, { ...existing })
+      if (stage === 'partial') backup.delete(existing.id) // what is known now beats the older answer
       Object.assign(existing, fields)
       delete existing.rating
       delete existing.reason
@@ -70,7 +71,7 @@ export function createAgent(d: AgentDeps) {
       s.cards.push(card)
     }
     d.emit({ t: 'card', card: { ...card } })
-    console.info('AGENT', `intent ${card.id} latency ${latencyMs} ms at ${Math.max(...batch.map((l) => l.endMs))}`) // read by scripts/agent-latency.mjs
+    console.info('AGENT', `${stage === 'checking' ? 'intent' : 'partial'} ${card.id} latency ${latencyMs} ms at ${Math.max(...batch.map((l) => l.endMs))}`) // read by scripts/agent-latency.mjs
     return card
   }
 
@@ -110,7 +111,9 @@ export function createAgent(d: AgentDeps) {
           if (f.type === 'message_end' && m?.role === 'assistant') {
             const t = (m.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
             if (t.trim()) lastText = t // a tool-call-only message must not erase the decision
-            if (!made) { const intent = parseIntent(t); if (intent) made = checking(s, batch, intent, latency()) }
+            if (!made) { const intent = parseIntent(t); if (intent) made = early(s, batch, intent, latency(), 'checking') }
+            const answer = parseIntent(t, 'ANSWER')
+            if (answer) made = early(s, batch, answer, latency(), 'partial', made)
           }
           if (f.type === 'prompt_result') result = f
           if (f.type === 'auto_compaction_start') console.info('AGENT', `compaction ${String(f.reason)}`) // read by scripts/agent-latency.mjs

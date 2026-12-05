@@ -26,8 +26,8 @@ export type Card = {
   rating?: 'useful' | 'wrong'
   /** why the card was wrong, as the person typed it (at most 300 characters) */
   reason?: string
-  /** absent: answered. "checking": the agent said what was asked and is looking it up. "unanswered": the turn ended without an answer */
-  stage?: 'checking' | 'unanswered'
+  /** absent: answered. "checking": the agent said what was asked and is looking it up. "partial": what it knows so far, while it checks the rest. "unanswered": the turn ended without an answer */
+  stage?: 'checking' | 'partial' | 'unanswered'
   /** the turn that made or last updated the card: its main agent and scouts, for the rows under the card */
   run?: TurnActivity
   /** that turn's sessions, as the session pane shows them; text is cut to 8000 characters */

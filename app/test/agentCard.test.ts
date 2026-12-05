@@ -83,3 +83,10 @@ it('shows a whole scout session', () => {
 it('waits for the first message of a session', () => {
   expect(renderToStaticMarkup(createElement(AgentSession, { title: 'Main agent', session: undefined, onClose: () => {} }))).toContain('Waiting for the first message…')
 })
+
+it('shows a partial answer without a rating', () => {
+  const html = render({ stage: 'partial', say: 'It retries with backoff; let me check how many times.' })
+  expect(html).toContain('data-stage="partial"')
+  expect(html).toContain('Partial answer, still checking')
+  expect(html).not.toContain('agent-rate-useful')
+})
