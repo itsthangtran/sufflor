@@ -55,7 +55,7 @@ test('fork context files pass the plan docs check', () => {
   const line = "const tracked = execFileSync('git', ['ls-files'], { cwd: `${__dirname}/../..`, encoding: 'utf8' }).split('\\n').filter(Boolean)"
   const out = rebrandFile('app/test/noPlanDocs.test.ts', line)
   const filter = eval(out.match(/\.filter\((\(p\) => .*\))\)$/)[1])
-  assert.deepEqual(['AGENTS.md', 'CLAUDE.md', 'app/native/sufflor-broker/AGENTS.md', 'app/CLAUDE.md', 'plans/x.md', ''].filter(filter), ['app/CLAUDE.md', 'plans/x.md'])
+  assert.deepEqual(['AGENTS.md', 'CLAUDE.md', 'app/AGENTS.md', 'app/CLAUDE.md', 'plans/x.md', ''].filter(filter), ['app/AGENTS.md', 'app/CLAUDE.md', 'plans/x.md'])
   assert.equal(rebrandFile('app/test/noPlanDocs.test.ts', out), out)
 })
 

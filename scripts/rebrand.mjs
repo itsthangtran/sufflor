@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Rewrites Yogurt's user-visible identity to Sufflor; internal names (YOGURT_*, window.yogurt, @yogurt/*, native/yogurt-*) stay.
-// Re-run after every upstream merge (see FORK.md). `--check` exits 1 if anything is left to rewrite, `--list` prints the file set.
+// Re-run after cherry-picking from upstream (see FORK.md). `--check` exits 1 if anything is left to rewrite, `--list` prints the file set.
 import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -40,7 +40,7 @@ export const FILE_RULES = {
   // NSIS appends \Sufflor to a chosen install folder whose path lacks the app name
   'app/scripts/windows-installer-check.py': [[/Yogurt(Test|Models)\b/g, 'Sufflor$1']],
   // the fork tracks its agent context files, which upstream keeps out of the repo
-  'app/test/noPlanDocs.test.ts': [[/\.split\('\\n'\)\.filter\(Boolean\)/, ".split('\\n').filter((p) => p && !/^(app\\/native\\/sufflor-broker\\/)?(AGENTS|CLAUDE)\\.md$/.test(p))"]],
+  'app/test/noPlanDocs.test.ts': [[/\.split\('\\n'\)\.filter\(Boolean\)/, ".split('\\n').filter((p) => p && !/^(AGENTS|CLAUDE)\\.md$/.test(p))"]],
   // the fork has no releases, and Frigade does not sign its builds
   'docs/README.md': [
     [/^Download Sufflor from \[GitHub Releases\]\(https:\/\/github\.com\/itsthangtran\/sufflor\/releases\/latest\)\./m, 'There are no Sufflor releases yet: build it with [Build and run locally](building.md), and the steps below apply to the app you build.'],
@@ -56,7 +56,7 @@ const EXCLUDE = [
   /^ios\//, /^integrations\/(?!mcp\/tools\.json$)/, /^patches\//, /^pnpm-lock\.yaml$/, /(^|\/)LICENSE$/, /^THIRD_PARTY_NOTICES\.md$/,
   /^app\/resources\/about\/Credits\.html$/, /^catalog\/licenses\.json$/, /^FORK\.md$/, /^scripts\/rebrand(\.test)?\.mjs$/,
   // fork docs name Yogurt on purpose: it is the upstream
-  /^(app\/native\/sufflor-broker\/)?(AGENTS|CLAUDE)\.md$/, /^docs\/(fork|decisions)\//,
+  /^(AGENTS|CLAUDE)\.md$/, /^docs\/(fork|decisions)\//,
 ]
 
 const apply = (rules, text) => rules.reduce((s, [re, to]) => s.replace(re, to), text)

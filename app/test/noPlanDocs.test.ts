@@ -36,7 +36,7 @@ describe('no plan documents in the repo', () => {
   })
 
   it('finds none in the files git tracks', () => {
-    const tracked = execFileSync('git', ['ls-files'], { cwd: `${__dirname}/../..`, encoding: 'utf8' }).split('\n').filter((p) => p && !/^(app\/native\/sufflor-broker\/)?(AGENTS|CLAUDE)\.md$/.test(p))
+    const tracked = execFileSync('git', ['ls-files'], { cwd: `${__dirname}/../..`, encoding: 'utf8' }).split('\n').filter((p) => p && !/^(AGENTS|CLAUDE)\.md$/.test(p))
     expect(planDocs(tracked)).toEqual([])
   })
 })
