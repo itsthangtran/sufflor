@@ -240,7 +240,7 @@ it('measures latency from the end of the newest line', async () => {
   const log = vi.spyOn(console, 'info').mockImplementation(() => {})
   await vi.advanceTimersByTimeAsync(5000)
   expect(cards()[0].latencyMs).toBe(4000)
-  expect(log).toHaveBeenCalledWith('AGENT', 'card c latency 4000 ms')
+  expect(log).toHaveBeenCalledWith('AGENT', 'card c latency 4000 ms at 4000')
   log.mockRestore()
 })
 
@@ -339,7 +339,7 @@ it('logs how long the checking card took', async () => {
   clock = 7000
   const log = vi.spyOn(console, 'info').mockImplementation(() => {})
   await vi.advanceTimersByTimeAsync(5000)
-  expect(log).toHaveBeenCalledWith('AGENT', 'intent c latency 2000 ms')
+  expect(log).toHaveBeenCalledWith('AGENT', 'intent c latency 2000 ms at 4000')
   log.mockRestore()
 })
 
@@ -370,4 +370,84 @@ it('saves the turn and its sessions on the card', async () => {
   expect(id).toMatch(/^[\w-]{36}$/)
   expect(card.sessions).toEqual([{ id: 'main', messages: [{ role: 'assistant', blocks: [{ type: 'text', text: decision() }] }] }])
   expect(events.some((e) => e.t === 'session' && e.turnId === id && e.session.id === 'main')).toBe(true)
+})
+
+it('logs the context size after a turn', async () => {
+  const f = fake()
+  const s = { ...f.s, request: vi.fn(async () => ({ type: 'response', data: { contextUsage: { tokens: 31000, contextWindow: 200000 } } })) }
+  const agent = createAgent({ open: async () => s, emit: (e) => events.push(e), save: () => {}, now: () => clock })
+  agent.start(M, project, 0)
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+  agent.final(line('a'))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(s.request).toHaveBeenCalledWith({ type: 'get_state' }, 5000)
+  expect(log).toHaveBeenCalledWith('AGENT', 'context 31000 of 200000')
+  log.mockRestore()
+})
+
+const answerLine = (o: Record<string, unknown> = {}): Frame => ({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'ANSWER ' + JSON.stringify({ update: null, topic: 'Slicer', quote: null, say: 'Date only so far; let me check region.', ...o }) }, { type: 'toolCall' }] } })
+
+it('shows a partial answer in the checking card, then completes it', async () => {
+  const { agent, f } = setup()
+  f.answers.push([intent(), answerLine(), ...reply(decision())])
+  await batch(agent, 'can we filter by region?')
+  expect(cards().map((c) => [c.id, c.stage ?? 'answered', c.say])).toEqual([
+    ['c1', 'checking', 'Let me check.'],
+    ['c1', 'partial', 'Date only so far; let me check region.'],
+    ['c1', 'answered', 'It has no region filter.'],
+  ])
+})
+
+it('keeps a partial answer as the answer when the turn ends without a final one', async () => {
+  const { agent, f } = setup()
+  f.answers.push([answerLine(), ...reply('```json\n{"action":"none"}\n```')])
+  await batch(agent, 'a')
+  expect(agent.cards(M)).toMatchObject([{ id: 'c1', say: 'Date only so far; let me check region.', grounded: false, sources: [] }])
+  expect(agent.cards(M)[0].stage).toBeUndefined()
+})
+
+it('sends the brief with the first prompt and a changed brief once with the next', async () => {
+  const { agent, f } = setup()
+  agent.setBrief(M, 'FIRST BRIEF')
+  await batch(agent, 'one')
+  expect(f.prompts[0]).toContain('## Meeting brief')
+  expect(f.prompts[0]).toContain('FIRST BRIEF')
+  await batch(agent, 'two')
+  expect(f.prompts[1]).not.toContain('## Meeting brief')
+  agent.setBrief(M, 'NEW BRIEF')
+  await batch(agent, 'three')
+  expect(f.prompts[2]).toContain('NEW BRIEF')
+  await batch(agent, 'four')
+  expect(f.prompts[3]).not.toContain('## Meeting brief')
+})
+
+it('moves to a fresh session past the context limit, carrying card answers and recent lines', async () => {
+  const fs = [fake(), fake()]
+  const usage = (i: number, tokens: number) => ({ ...fs[i].s, request: vi.fn(async () => ({ type: 'response', data: { contextUsage: { tokens, contextWindow: 1_000_000 } } })) })
+  const sessions = [usage(0, 90_000), usage(1, 5_000)]
+  let opened = 0
+  const agent = createAgent({ open: async () => sessions[opened++], emit: (e) => events.push(e), save: () => {}, now: () => clock, newId: () => 'c1', rotateAtTokens: 80_000 })
+  agent.start(M, project, 0)
+  fs[0].answers.push(reply(decision()))
+  await batch(agent, 'can we filter by region?')
+  expect(opened).toBe(2)
+  await batch(agent, 'and the cache?')
+  expect(fs[0].prompts).toHaveLength(1)
+  expect(fs[0].s.close).toHaveBeenCalled()
+  const next = fs[1].prompts[0]
+  expect(next).toContain('## Project context')
+  expect(next).toContain('answered: It has no region filter.')
+  expect(next).toMatch(/## Earlier lines[\s\S]*can we filter by region\?[\s\S]*## New lines[\s\S]*and the cache\?/)
+})
+
+it('keeps the session below the context limit', async () => {
+  const f = fake()
+  let opened = 0
+  const s = { ...f.s, request: vi.fn(async () => ({ type: 'response', data: { contextUsage: { tokens: 79_000, contextWindow: 1_000_000 } } })) }
+  const agent = createAgent({ open: async () => { opened++; return s }, emit: (e) => events.push(e), save: () => {}, rotateAtTokens: 80_000 })
+  agent.start(M, project, 0)
+  await batch(agent, 'a')
+  await batch(agent, 'b')
+  expect(opened).toBe(1)
+  expect(f.prompts[1]).not.toContain('## Project context')
 })

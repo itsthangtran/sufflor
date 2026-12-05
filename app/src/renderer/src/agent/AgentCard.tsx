@@ -31,6 +31,7 @@ export function AgentCard({ card, onRate, onOpen }: { card: Card; onRate: (ratin
         <h3 data-testid="agent-card-topic" className="text-[13px] font-semibold">{card.topic}</h3>
         {stage === 'answered' && <span className="text-[11px] text-muted tabular-nums">{`answered in ${Math.round(card.latencyMs / 1000)} s`}</span>}
         {stage === 'checking' && <span data-testid="agent-card-checking" className="agent-card-checking text-[11px]">Checking the code…</span>}
+        {stage === 'partial' && <span data-testid="agent-card-partial" className="agent-card-checking text-[11px]">Partial answer, still checking</span>}
         {stage === 'unanswered' && <span data-testid="agent-card-unanswered" className="text-[11px] text-muted">No answer found</span>}
       </header>
       <div data-testid="agent-card-heard" className="flex flex-col gap-1 text-[12px] text-muted">

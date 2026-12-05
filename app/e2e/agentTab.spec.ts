@@ -120,3 +120,15 @@ test('has no Agent tab in fake mode without a project', async () => {
   await expect(page.getByTestId('note-agent-tab')).toHaveCount(0)
   await expect(page.getByRole('tablist')).toHaveCount(1)
 })
+
+test('prepares a brief from an agenda', async () => {
+  const { app, page, userData } = await launch(agentEnv, seedProject)
+  await start(app, page)
+  await page.getByTestId('agent-brief').locator('summary').click()
+  await page.getByTestId('agent-brief-agenda').fill('- Revenue slicer: region filter')
+  await page.getByTestId('agent-brief-prepare').click()
+  await expect(page.getByTestId('agent-brief-status')).toHaveText('Brief ready', { timeout: 20_000 })
+  await expect(page.getByTestId('agent-brief-text')).toHaveValue(/Slicer\.ts:6/)
+  const dir = join(userData, 'meetings')
+  await expect.poll(() => readdirSync(dir).some((m) => { try { return readFileSync(join(dir, m, 'agent-brief.md'), 'utf8').includes('Slicer.ts:6') } catch { return false } })).toBe(true)
+})
