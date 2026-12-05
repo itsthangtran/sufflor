@@ -189,8 +189,11 @@ it('measures latency from the end of the newest line', async () => {
   f.answers.push(reply(decision()))
   agent.final(line('a', 4000))
   clock = 9000
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {})
   await vi.advanceTimersByTimeAsync(5000)
   expect(cards()[0].latencyMs).toBe(4000)
+  expect(log).toHaveBeenCalledWith('AGENT', 'card c latency 4000 ms')
+  log.mockRestore()
 })
 
 it('stops an unknown meeting quietly', async () => {

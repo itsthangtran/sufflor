@@ -82,6 +82,7 @@ export function createAgent(d: AgentDeps) {
         s.cards.push(card)
       }
       d.emit({ t: 'card', card: { ...card } })
+      console.info('AGENT', `card ${card.id} latency ${latencyMs} ms`) // read by scripts/agent-latency.mjs
       return false
     } catch (e) {
       if (s.stopped) return false
