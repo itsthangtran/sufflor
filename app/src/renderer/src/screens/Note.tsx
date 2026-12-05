@@ -46,6 +46,7 @@ import { FolderChip, FolderPicker, type FolderSuggestion } from '../components/F
 import { FolderName } from '../components/FolderDialogs'
 import { Swap } from '../components/Swap'
 import { StopIcon } from '../components/StopIcon'
+import { AgentPanel } from '../agent/AgentPanel'
 
 const RECORDING_CONTROL_TREATMENT: 'neutral-icons' | 'accent-icons' | 'word' = 'neutral-icons'
 
@@ -498,6 +499,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
           </section>}
           </div>
         </div>
+        <AgentPanel meetingId={id} recording={recording} />
         <footer className="note-footer">
             {m.stopSavePending && (
               <InlineError testId="note-stop-unsaved" className="mt-5">

@@ -8,9 +8,6 @@ export const READ_TOOLS = new Set(['read', 'grep', 'glob', 'find', 'ast_grep', '
 /** denied by name: subagents run in yolo mode, where only explicit denies hold (oh-my-pi task/executor.ts) */
 export const STATIC_DENY = ['edit', 'write', 'bash', 'eval', 'ast_edit', 'lsp', 'debug', 'github', 'gitlab', 'security_scan', 'manage_skill', 'learn', 'retain', 'memory_edit', 'context_notes', 'new_context', 'generate_image', 'tts', 'vibe_spawn', 'vibe_send', 'vibe_kill', 'computer', 'web_search', 'ask']
 
-/** the main agent's model until the user picks one: Opus took 17–22 s per scout turn in the spike, Sonnet about 14 s (ADR-003) */
-export const DEFAULT_MODEL = 'anthropic/claude-sonnet-5-5'
-
 export function readonlyOverlay(deny: string[], allow: string[]): string {
   const denied = [...new Set(deny)].filter((n) => !allow.includes(n))
   return [

@@ -4,7 +4,8 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSyn
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { DEFAULT_MODEL, findOmp, type Frame, openReadonly, READ_TOOLS } from '../src/main/agent/omp'
+import { DEFAULT_MODEL } from '../src/shared/agent'
+import { findOmp, type Frame, openReadonly, READ_TOOLS } from '../src/main/agent/omp'
 
 const fixtures = join(__dirname, 'fixtures/agent')
 const T = 240_000

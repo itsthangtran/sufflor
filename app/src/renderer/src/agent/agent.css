@@ -1,0 +1,9 @@
+.agent-panel { position: fixed; top: 96px; right: 16px; bottom: 88px; width: 352px; overflow-y: auto; z-index: 20; display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-float); }
+:root[data-agent-panel="open"] .note-reading-area { padding-inline-end: 368px; }
+.agent-panel select, .agent-panel input, .agent-panel textarea { width: 100%; border: 1px solid var(--color-line); border-radius: 6px; background: transparent; padding: 4px 6px; font-size: 13px; }
+.agent-panel textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+.agent-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--color-line); border-radius: 10px; }
+.agent-card-say { border-inline-start: 3px solid var(--color-accent); padding-inline-start: 8px; }
+.agent-card-warning { color: var(--color-danger); }
+.agent-card-sources { font-family: ui-monospace, monospace; font-size: 11px; color: var(--color-muted); }
+.agent-status[data-status="error"] { color: var(--color-danger); }

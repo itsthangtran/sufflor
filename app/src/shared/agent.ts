@@ -1,3 +1,6 @@
+/** the main agent's model until the user picks one: Opus took 17–22 s per scout turn in the spike, Sonnet about 14 s (ADR-003) */
+export const DEFAULT_MODEL = 'anthropic/claude-sonnet-5-5'
+
 /** one final transcript line, as the ASR pipeline saves it (times are ms from the meeting's start) */
 export type Line = { meetingId: string; startMs: number; endMs: number; speaker: string | null; track: 'me' | 'them'; text: string }
 
