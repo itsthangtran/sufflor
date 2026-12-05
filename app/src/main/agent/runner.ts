@@ -15,11 +15,16 @@ export type AgentDeps = {
   windowMs?: number           // default 5000: the longest wait after the first waiting line before a turn
   quietMs?: number            // default 2000: a turn starts after this long without a new line
   newId?: () => string        // default crypto.randomUUID
+  rotateAtTokens?: number     // default 80000: above this context size a fresh session takes over between turns; turns slow down as context grows
 }
 
 type State = {
   id: string; project: Project; startedAt: number; pending: Line[]; cards: Card[]; first: boolean; brief: string | null; briefPending: boolean
   omp: AgentSession | null; opening: Promise<AgentSession> | null; running: boolean; stopped: boolean
+  /** a session opened in the background once the context grew past rotateAtTokens; the next turn moves to it */
+  standby: AgentSession | null; standbyOpening: boolean
+  /** the last lines sent before the current batch, for the first prompt of a new session */
+  recent: Line[]
   timer: ReturnType<typeof setTimeout> | undefined
   cap: ReturnType<typeof setTimeout> | undefined
 }
@@ -32,6 +37,7 @@ export function createAgent(d: AgentDeps) {
   const windowMs = d.windowMs ?? 5000
   const quietMs = d.quietMs ?? 2000
   const asks = (l: Line) => l.text.trimEnd().endsWith('?')
+  const rotateAt = d.rotateAtTokens ?? 80_000
   /** a turn after `delay`, and at the latest windowMs after the first waiting line */
   const schedule = (s: State, delay: number) => {
     clearTimeout(s.timer)
@@ -80,6 +86,15 @@ export function createAgent(d: AgentDeps) {
     let fromSession = true
     let made: Card | undefined // the card this turn showed as checking
     try {
+      if (s.standby) {
+        // the old session's context made turns slower; the fresh one gets project, brief, card answers and recent lines in its first prompt
+        const old = s.omp
+        s.omp = s.standby
+        s.standby = null
+        s.first = true
+        void old?.close().catch(() => {})
+        console.info('AGENT', 'rotate')
+      }
       if (!s.omp) {
         s.opening ??= d.open(s.project)
         try { s.omp = await s.opening } catch (e) {
@@ -91,9 +106,10 @@ export function createAgent(d: AgentDeps) {
       }
       const omp = s.omp
       if (s.stopped) { await omp.close(); return false }
-      const text = buildPrompt({ project: s.project, first: s.first, brief: s.first || s.briefPending ? s.brief : null, batch, cards: s.cards })
+      const text = buildPrompt({ project: s.project, first: s.first, brief: s.first || s.briefPending ? s.brief : null, batch, cards: s.cards, recent: s.recent })
       s.first = false
       s.briefPending = false
+      s.recent = [...s.recent, ...batch].slice(-10)
       const latency = () => now() - (s.startedAt + Math.max(...batch.map((l) => l.endMs)))
       let sessions: Session[] = []
       let lastText = ''
@@ -170,11 +186,17 @@ export function createAgent(d: AgentDeps) {
     }
   }
 
-  /** the session's context size after a turn, from omp's get_state; logged for scripts/agent-latency.mjs */
+  /** the session's context size after a turn, from omp's get_state; past rotateAtTokens a fresh session opens in the background */
   async function measure(s: State) {
     const r = await s.omp?.request?.({ type: 'get_state' }, 5000).catch(() => null)
     const u = (r?.data as { contextUsage?: { tokens?: number; contextWindow?: number } } | undefined)?.contextUsage
-    if (typeof u?.tokens === 'number' && typeof u.contextWindow === 'number') console.info('AGENT', `context ${u.tokens} of ${u.contextWindow}`)
+    if (typeof u?.tokens !== 'number' || typeof u.contextWindow !== 'number') return
+    console.info('AGENT', `context ${u.tokens} of ${u.contextWindow}`) // read by scripts/agent-latency.mjs
+    if (u.tokens < rotateAt || s.standby || s.standbyOpening) return
+    s.standbyOpening = true
+    d.open(s.project).then((next) => { if (s.stopped) void next.close().catch(() => {}); else s.standby = next })
+      .catch((e) => console.info('AGENT', 'standby failed: ' + String(e))) // the current session keeps working
+      .finally(() => { s.standbyOpening = false })
   }
 
   async function flush(s: State) {
@@ -209,6 +231,8 @@ export function createAgent(d: AgentDeps) {
     // an open still in flight is closed by the turn awaiting it
     s.omp?.abort()
     await s.omp?.close()
+    await s.standby?.close().catch(() => {})
+    s.standby = null
   }
 
   /** set or change a card's rating; saved at once so a later stop cannot overwrite it */
@@ -229,7 +253,7 @@ export function createAgent(d: AgentDeps) {
     start(meetingId: string, project: Project, startedAt: number, cards?: Card[], brief?: string | null) {
       const old = states.get(meetingId)
       if (old && !old.stopped) void stop(meetingId)
-      const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, brief: brief ?? null, briefPending: false, omp: null, opening: null, running: false, stopped: false, timer: undefined, cap: undefined }
+      const s: State = { id: meetingId, project, startedAt, pending: [], cards: cards ?? [], first: true, brief: brief ?? null, briefPending: false, omp: null, opening: null, running: false, stopped: false, standby: null, standbyOpening: false, recent: [], timer: undefined, cap: undefined }
       for (const c of s.cards) if (c.stage === 'checking') c.stage = 'unanswered' // saved mid-turn, by a rating, before a crash
       states.set(meetingId, s)
       status(s, 'idle')

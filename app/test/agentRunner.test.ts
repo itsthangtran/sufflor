@@ -419,3 +419,34 @@ it('sends the brief with the first prompt and a changed brief once with the next
   await batch(agent, 'four')
   expect(f.prompts[3]).not.toContain('## Meeting brief')
 })
+
+it('moves to a fresh session past the context limit, carrying card answers and recent lines', async () => {
+  const fs = [fake(), fake()]
+  const usage = (i: number, tokens: number) => ({ ...fs[i].s, request: vi.fn(async () => ({ type: 'response', data: { contextUsage: { tokens, contextWindow: 1_000_000 } } })) })
+  const sessions = [usage(0, 90_000), usage(1, 5_000)]
+  let opened = 0
+  const agent = createAgent({ open: async () => sessions[opened++], emit: (e) => events.push(e), save: () => {}, now: () => clock, newId: () => 'c1', rotateAtTokens: 80_000 })
+  agent.start(M, project, 0)
+  fs[0].answers.push(reply(decision()))
+  await batch(agent, 'can we filter by region?')
+  expect(opened).toBe(2)
+  await batch(agent, 'and the cache?')
+  expect(fs[0].prompts).toHaveLength(1)
+  expect(fs[0].s.close).toHaveBeenCalled()
+  const next = fs[1].prompts[0]
+  expect(next).toContain('## Project context')
+  expect(next).toContain('answered: It has no region filter.')
+  expect(next).toMatch(/## Earlier lines[\s\S]*can we filter by region\?[\s\S]*## New lines[\s\S]*and the cache\?/)
+})
+
+it('keeps the session below the context limit', async () => {
+  const f = fake()
+  let opened = 0
+  const s = { ...f.s, request: vi.fn(async () => ({ type: 'response', data: { contextUsage: { tokens: 79_000, contextWindow: 1_000_000 } } })) }
+  const agent = createAgent({ open: async () => { opened++; return s }, emit: (e) => events.push(e), save: () => {}, rotateAtTokens: 80_000 })
+  agent.start(M, project, 0)
+  await batch(agent, 'a')
+  await batch(agent, 'b')
+  expect(opened).toBe(1)
+  expect(f.prompts[1]).not.toContain('## Project context')
+})

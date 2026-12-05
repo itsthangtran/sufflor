@@ -1,3 +1,4 @@
+import { basename, join } from 'node:path'
 import type { Card, Line, Project } from '../../shared/agent'
 
 export const SYSTEM_PROMPT = [
@@ -24,13 +25,21 @@ const clock = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function buildPrompt(p: { project: Project; first: boolean; batch: Line[]; cards: Card[]; brief?: string | null }): string {
+const said = (l: Line) => `[${clock(l.startMs)}] ${l.track === 'me' ? 'Me' : l.speaker ?? 'Them'}: ${l.text}`
+
+/** a first prompt (a new session, also after a context rotation) carries what the session cannot remember: each card's answer and the lines just before */
+export function buildPrompt(p: { project: Project; first: boolean; batch: Line[]; cards: Card[]; brief?: string | null; recent?: Line[] }): string {
+  // sources are saved as <repo folder>/<path>; the prompt asks for absolute paths, so give them back that way
+  const abs = (path: string) => { const [repo, ...rest] = path.split('/'); const root = p.project.repos.find((r) => basename(r) === repo); return root ? join(root, ...rest) : path }
+  const card = (c: Card) => `- ${c.id}: ${c.topic} (${c.question ?? 'no question'})`
+    + (p.first && !c.stage ? ` answered: ${c.say}${c.sources.length ? ' [' + c.sources.map((s) => `${abs(s.path)}:${s.line}`).join(', ') + ']' : ''}` : '')
   return [
     ...(p.first ? ['## Project context', p.project.markdown, 'Repositories: ' + p.project.repos.join(', ')] : []),
     ...(p.brief ? ['## Meeting brief', p.brief] : []),
     '## Existing cards',
-    p.cards.length ? p.cards.map((c) => `- ${c.id}: ${c.topic} (${c.question ?? 'no question'})`).join('\n') : '- none',
+    p.cards.length ? p.cards.map(card).join('\n') : '- none',
+    ...(p.first && p.recent?.length ? ['## Earlier lines', p.recent.map(said).join('\n')] : []),
     '## New lines',
-    p.batch.map((l) => `[${clock(l.startMs)}] ${l.track === 'me' ? 'Me' : l.speaker ?? 'Them'}: ${l.text}`).join('\n'),
+    p.batch.map(said).join('\n'),
   ].join('\n\n')
 }
