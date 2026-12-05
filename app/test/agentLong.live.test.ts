@@ -57,16 +57,17 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('agent long replay, live',
     }
     await agent.stop('m1')
 
-    const cards = agent.cards('m1')
-    for (const c of cards) {
+    // every answer the meeting saw, in order: a card updated by a later question keeps only its newest heard lines
+    const answers = events.flatMap((e) => (e.t === 'card' && !e.card.stage && e.card.run ? [e.card] : []))
+    for (const c of answers) {
       const flagged = (c.heard ?? []).filter((l) => agendaByText.has(l.text)).sort((a, b) => b.endMs - a.endMs)[0]
-      console.log(`AGENT agenda ${c.id} ${flagged && agendaByText.get(flagged.text) ? 'on' : 'off'}`)
-      console.log('card', c.topic, JSON.stringify(c.sources), c.latencyMs + 'ms')
+      console.log(`AGENT agenda ${c.id} ${c.latencyMs} ${flagged && agendaByText.get(flagged.text) ? 'on' : 'off'}`)
+      console.log('answer', c.topic, JSON.stringify(c.sources), c.latencyMs + 'ms')
     }
-    console.log(`CARDS ${cards.length}`)
+    console.log(`CARDS ${agent.cards('m1').length} ANSWERS ${answers.length}`)
     const asked = [...agendaByText].filter(([, on]) => on).map(([t]) => t)
-    const answered = asked.filter((t) => cards.some((c) => (c.heard ?? []).some((l) => l.text === t)))
+    const answered = asked.filter((t) => answers.some((c) => (c.heard ?? []).some((l) => l.text === t)))
     console.log(`AGENDA ${answered.length}/${asked.length}`)
-    expect(answered.length, 'agenda questions with a card').toBeGreaterThanOrEqual(Math.ceil(asked.length * 0.6))
+    expect(answered.length, 'agenda questions with an answer').toBeGreaterThanOrEqual(Math.ceil(asked.length * 0.6))
   }, 3_300_000)
 })
