@@ -240,7 +240,7 @@ it('measures latency from the end of the newest line', async () => {
   const log = vi.spyOn(console, 'info').mockImplementation(() => {})
   await vi.advanceTimersByTimeAsync(5000)
   expect(cards()[0].latencyMs).toBe(4000)
-  expect(log).toHaveBeenCalledWith('AGENT', 'card c latency 4000 ms')
+  expect(log).toHaveBeenCalledWith('AGENT', 'card c latency 4000 ms at 4000')
   log.mockRestore()
 })
 
@@ -339,7 +339,7 @@ it('logs how long the checking card took', async () => {
   clock = 7000
   const log = vi.spyOn(console, 'info').mockImplementation(() => {})
   await vi.advanceTimersByTimeAsync(5000)
-  expect(log).toHaveBeenCalledWith('AGENT', 'intent c latency 2000 ms')
+  expect(log).toHaveBeenCalledWith('AGENT', 'intent c latency 2000 ms at 4000')
   log.mockRestore()
 })
 
@@ -370,4 +370,17 @@ it('saves the turn and its sessions on the card', async () => {
   expect(id).toMatch(/^[\w-]{36}$/)
   expect(card.sessions).toEqual([{ id: 'main', messages: [{ role: 'assistant', blocks: [{ type: 'text', text: decision() }] }] }])
   expect(events.some((e) => e.t === 'session' && e.turnId === id && e.session.id === 'main')).toBe(true)
+})
+
+it('logs the context size after a turn', async () => {
+  const f = fake()
+  const s = { ...f.s, request: vi.fn(async () => ({ type: 'response', data: { contextUsage: { tokens: 31000, contextWindow: 200000 } } })) }
+  const agent = createAgent({ open: async () => s, emit: (e) => events.push(e), save: () => {}, now: () => clock })
+  agent.start(M, project, 0)
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+  agent.final(line('a'))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(s.request).toHaveBeenCalledWith({ type: 'get_state' }, 5000)
+  expect(log).toHaveBeenCalledWith('AGENT', 'context 31000 of 200000')
+  log.mockRestore()
 })

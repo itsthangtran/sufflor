@@ -5,8 +5,8 @@ import type { Frame } from './omp'
 import { buildPrompt } from './prompt'
 import { foldSession, nextActivity } from './trace'
 
-/** what the runner needs from OMP: phase 1's OmpSession satisfies it */
-export type AgentSession = { prompt(message: string): AsyncIterable<Frame>; abort(): void; close(): Promise<void> }
+/** what the runner needs from OMP: OmpSession satisfies it; `request` is absent in fake mode */
+export type AgentSession = { prompt(message: string): AsyncIterable<Frame>; abort(): void; close(): Promise<void>; request?(cmd: Record<string, unknown>, timeoutMs?: number): Promise<Frame> }
 export type AgentDeps = {
   open: (project: Project) => Promise<AgentSession>
   emit: (e: AgentEvent) => void
@@ -70,7 +70,7 @@ export function createAgent(d: AgentDeps) {
       s.cards.push(card)
     }
     d.emit({ t: 'card', card: { ...card } })
-    console.info('AGENT', `intent ${card.id} latency ${latencyMs} ms`) // read by scripts/agent-latency.mjs
+    console.info('AGENT', `intent ${card.id} latency ${latencyMs} ms at ${Math.max(...batch.map((l) => l.endMs))}`) // read by scripts/agent-latency.mjs
     return card
   }
 
@@ -113,6 +113,7 @@ export function createAgent(d: AgentDeps) {
             if (!made) { const intent = parseIntent(t); if (intent) made = checking(s, batch, intent, latency()) }
           }
           if (f.type === 'prompt_result') result = f
+          if (f.type === 'auto_compaction_start') console.info('AGENT', `compaction ${String(f.reason)}`) // read by scripts/agent-latency.mjs
         }
       } finally { if (made) { made.run = activity; made.sessions = sessions } d.emit({ t: 'activity', meetingId: s.id, turn: null }) }
       fromSession = false
@@ -149,7 +150,7 @@ export function createAgent(d: AgentDeps) {
         s.cards.push(card)
       }
       d.emit({ t: 'card', card: { ...card } })
-      console.info('AGENT', `card ${card.id} latency ${latencyMs} ms`) // read by scripts/agent-latency.mjs
+      console.info('AGENT', `card ${card.id} latency ${latencyMs} ms at ${Math.max(...batch.map((l) => l.endMs))}`) // read by scripts/agent-latency.mjs
       return false
     } catch (e) {
       if (s.stopped) return false
@@ -165,6 +166,13 @@ export function createAgent(d: AgentDeps) {
     }
   }
 
+  /** the session's context size after a turn, from omp's get_state; logged for scripts/agent-latency.mjs */
+  async function measure(s: State) {
+    const r = await s.omp?.request?.({ type: 'get_state' }, 5000).catch(() => null)
+    const u = (r?.data as { contextUsage?: { tokens?: number; contextWindow?: number } } | undefined)?.contextUsage
+    if (typeof u?.tokens === 'number' && typeof u.contextWindow === 'number') console.info('AGENT', `context ${u.tokens} of ${u.contextWindow}`)
+  }
+
   async function flush(s: State) {
     clearTimeout(s.timer)
     clearTimeout(s.cap)
@@ -174,7 +182,7 @@ export function createAgent(d: AgentDeps) {
     const batch = s.pending.splice(0)
     status(s, 'thinking')
     let failed = false
-    try { failed = await turn(s, batch) } finally {
+    try { failed = await turn(s, batch); if (!failed) await measure(s) } finally {
       s.running = false
       if (!s.stopped) {
         if (!failed) status(s, 'idle')
