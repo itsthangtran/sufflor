@@ -1,7 +1,6 @@
 import type { ModelInventory, RemoveModelResult } from './models'
 export type TranscriptionTiming = 'live' | 'after-call' | 'manual'
 export type SummaryTiming = 'after-call' | 'manual'
-import type { CompanionStatus } from './companion'
 import type { MeterPacket } from './speechWave'
 import type { AudioUploadFile, AudioUploadStatus } from './audioUpload'
 import type { RendererError } from './rendererError'
@@ -57,8 +56,6 @@ export type YogurtApi = {
   }
   /** test mode: stand-ins for models, audio and calendars */
   fake: boolean
-  /** whether to show iPhone pairing in Settings */
-  phone: boolean
   models: {
     list(): Promise<ModelInventory>
     remove(id: string): Promise<RemoveModelResult>
@@ -198,16 +195,6 @@ export type YogurtApi = {
     set(on: boolean): Promise<McpStatus>
     setChanges(on: boolean): Promise<McpStatus>
     onClients(fn: (clients: string[]) => void): () => void
-  }
-  /** Settings → iPhone: pairing the iPhone app with this computer over the local network; null when it isn't running */
-  companion: {
-    openNetworkSettings(): Promise<void>
-    status(): Promise<CompanionStatus | null>
-    /** ok: false when it couldn't (the status says why when it knows: keychain, listen) */
-    startPairing(): Promise<{ ok: boolean; status: CompanionStatus | null }>
-    cancelPairing(): Promise<CompanionStatus | null>
-    unpair(): Promise<CompanionStatus | null>
-    onStatus(fn: (s: CompanionStatus) => void): () => void
   }
   updates: {
     status(): Promise<UpdateStatus>
@@ -482,8 +469,6 @@ export type NoteView = {
   peopleChanged: boolean
   /** the notes were just written again (for new people): what they replaced, so an open editor with no edits since takes them */
   rewrittenFrom?: string
-  /** My notes were just changed from the iPhone: what they replaced, so an open editor with no edits since takes them */
-  mineFrom?: string
   /** latest acknowledged edit revision on each side; failed text is retained in main and overlaid above */
   saves?: Partial<Record<NoteSide, NoteSaveResult>>
 }

@@ -87,10 +87,6 @@ mac:
     NSCalendarsFullAccessUsageDescription: Sufflor reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
     NSCalendarsUsageDescription: Sufflor reads your calendar to name your notes after the meeting and to know who is in it. Nothing leaves your Mac.
     NSAppleEventsUsageDescription: Sufflor checks the browser tab's name to tell when you're in a call, and pauses your music while it records.
-    # macOS 15 and later ask before an app can be found on the local network (Bonjour), which the iPhone app needs
-    NSLocalNetworkUsageDescription: Sufflor lets your iPhone find this computer on your Wi-Fi so your notes can sync. Nothing goes through the internet.
-    NSBonjourServices:
-      - _sufflor._tcp
     # Electron's own defaults ("This app needs access to..."): Sufflor never asks for these, so plain words instead
     NSCameraUsageDescription: Sufflor doesn't use the camera.
     NSBluetoothAlwaysUsageDescription: Sufflor doesn't use Bluetooth.

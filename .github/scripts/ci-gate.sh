@@ -8,7 +8,7 @@ docs_only() {
   # At the 300-file cap, the comparison could omit changes. Renames count both paths.
   docs=$(gh api "repos/$R/compare/$BASE...$HEAD" --jq '
     def doc_path: type == "string" and . != "README.md" and
-      (startswith("docs/") or endswith(".md") or . == "LICENSE" or startswith("ios/"));
+      (startswith("docs/") or endswith(".md") or . == "LICENSE");
     .files | type == "array" and length > 0 and length < 300 and
       all(.[]; (.filename | doc_path) and
         (if .status == "renamed" or .previous_filename != null then .previous_filename | doc_path else true end))

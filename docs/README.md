@@ -38,6 +38,8 @@ Finish any recording, then open **Settings → Backup** to export your meetings 
 
 Import a backup from the same section. It adds meetings that are missing and leaves existing meetings unchanged. Existing portable backup ZIPs can still be imported.
 
+The iPhone companion is no longer supported. Recordings that were already synced to your Mac remain available in Sufflor and in portable backups.
+
 ## Connect an AI app
 
 In **Settings → AI apps**, turn on access, copy the helper command, and add it as a local MCP server in your AI app. MCP lets that app read your meetings, notes and transcripts; it cannot change them. Sufflor does not edit the other app's configuration.

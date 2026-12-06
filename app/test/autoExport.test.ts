@@ -168,7 +168,7 @@ describe('createAutoExporter', () => {
     on = true; busy = new Set(); now = 0; statuses.length = 0; recordings = undefined
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
-  afterEach(() => { vi.restoreAllMocks(); try { chmodSync(folder, 0o755) } catch { /* gone */ } rmSync(root, { recursive: true, force: true }) })
+  afterEach(() => { store.close(); vi.restoreAllMocks(); try { chmodSync(folder, 0o755) } catch { /* gone */ } rmSync(root, { recursive: true, force: true }) })
 
   it('writes a meeting once its changes settle, and nothing from before it was turned on', async () => {
     add('Before')
@@ -202,6 +202,47 @@ describe('createAutoExporter', () => {
     store.setNotes(b.id, { mine: 'b notes' }); await settle(x)
     expect(files()).toEqual(['2026-03-07 0905 Sync (2).md', '2026-03-07 0905 Sync.md'])
     expect(readFileSync(join(folder, '2026-03-07 0905 Sync (2).md'), 'utf8')).toContain('b notes')
+  })
+
+  it('exports an edit committed above the persisted cursor after reopening the database', async () => {
+    const dbFile = join(root, 'yogurt.db'), indexFile = join(root, 'auto-export.json')
+    store.close()
+    store = openStore(dbFile)
+    const cursor = () => JSON.parse(readFileSync(indexFile, 'utf8')).cursor
+    const changes = () => store.db.prepare('SELECT seq, entity, entity_id, at FROM companion_changes ORDER BY seq').all()
+    const head = () => Number(changes().at(-1)?.seq)
+
+    add('Before export was enabled')
+    const before = make(); before.start()
+    const m = add('Standup')
+    store.setNotes(m.id, { mine: 'Already exported' })
+    await settle(before)
+    const filename = '2026-03-07 0905 Standup.md', file = join(folder, filename)
+    expect(files()).toEqual([filename])
+    const exported = cursor()
+    expect(exported).toBeGreaterThan(0)
+    expect(exported).toBe(head())
+
+    store.setNotes(m.id, { mine: 'Pending before reopening' })
+    expect(cursor()).toBe(exported)
+    expect(readFileSync(file, 'utf8')).toContain('Already exported')
+    const pending = head(), retained = changes()
+    expect(pending).toBeGreaterThan(exported)
+    store.close()
+    store = openStore(dbFile)
+    expect(changes()).toEqual(retained)
+
+    const reopened = make()
+    await settle(reopened) // neither a new mutation nor Save Earlier should be needed
+    expect(files()).toEqual([filename])
+    expect(readFileSync(file, 'utf8')).toContain('Pending before reopening')
+    expect(cursor()).toBe(pending)
+
+    store.setNotes(m.id, { mine: 'Edited after reopening' })
+    expect(head()).toBeGreaterThan(pending)
+    await settle(reopened)
+    expect(readFileSync(file, 'utf8')).toContain('Edited after reopening')
+    expect(cursor()).toBe(head())
   })
 
   it('waits for a recording to end and for notes being written', async () => {

@@ -165,12 +165,12 @@ function around(raw: string, pairs: string[]): SnippetPart[] {
 }
 
 /**
- * What the iPhone has to fetch again, by trigger so every write path is seen (the app, backup import, the Trash).
- * One row per thing: a new change drops its older row, so the log never outgrows what it describes and a
- * phone behind by any amount gets each thing once. companion/records.ts reads it.
+ * What incremental export has to read again, by trigger so every write path is seen.
+ * One row per entity: a new change replaces its older row with a higher seq.
+ * Keep the original companion_* names so existing export cursors stay valid.
  */
-const COMPANION_SOURCES: Array<{ table: string; entity: string; id: string; update: string }> = [
-  // only what the phone shows: opening a note or a folder suggestion is no change to it
+const CHANGE_LOG_SOURCES: Array<{ table: string; entity: string; id: string; update: string }> = [
+  // opening a note or a folder suggestion does not change its exported content
   { table: 'meetings', entity: 'meeting', id: 'id', update: 'title, started_at, ended_at, attendees, app, trashed_at, language' },
   { table: 'notes', entity: 'notes', id: 'meeting_id', update: 'mine, enhanced' },
   { table: 'segments', entity: 'segments', id: 'meeting_id', update: 'start_ms, end_ms, text, speaker, hidden' },
@@ -179,33 +179,30 @@ const COMPANION_SOURCES: Array<{ table: string; entity: string; id: string; upda
   { table: 'people', entity: 'people', id: 'email', update: 'display_name' },
 ]
 /** Raise when the triggers change: a database with an older set gets them made again. */
-const COMPANION_TRIGGERS = 1
-function companionTables(db: DatabaseSync) {
+const CHANGE_LOG_TRIGGER_VERSION = 1
+function changeLogTables(db: DatabaseSync) {
   // one transaction: a crash between making the log and filling it would leave old history out for good
   db.exec('BEGIN')
   try {
     const fresh = !db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'companion_changes'").get()
     db.exec(`CREATE TABLE IF NOT EXISTS companion_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entity_id TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS companion_changes_entity ON companion_changes(entity, entity_id);
-      CREATE TABLE IF NOT EXISTS companion_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, public_key TEXT NOT NULL, paired_at INTEGER NOT NULL, last_seen INTEGER);
       CREATE TABLE IF NOT EXISTS companion_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
-    // the epoch names this log: a phone seeing a new one starts again from 0 (its seq numbers mean nothing here)
-    db.prepare(`INSERT ${fresh ? 'OR REPLACE' : 'OR IGNORE'} INTO companion_meta (key, value) VALUES ('epoch', ?)`).run(randomUUID())
     const version = db.prepare("SELECT value FROM companion_meta WHERE key = 'triggers'").get()?.value
-    if (fresh || Number(version) !== COMPANION_TRIGGERS) {
+    if (fresh || Number(version) !== CHANGE_LOG_TRIGGER_VERSION) {
       for (const r of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'companion\\_%' ESCAPE '\\'").all()) db.exec(`DROP TRIGGER "${String(r.name)}"`)
       // delete then insert, not OR REPLACE: an upsert outside a trigger overrides its conflict policy
       const log = (entity: string, id: string) => `DELETE FROM companion_changes WHERE entity = '${entity}' AND entity_id = ${id};
         INSERT INTO companion_changes (entity, entity_id, at) VALUES ('${entity}', ${id}, CAST(unixepoch('subsec') * 1000 AS INTEGER));`
-      for (const s of COMPANION_SOURCES) {
+      for (const s of CHANGE_LOG_SOURCES) {
         db.exec(`CREATE TRIGGER companion_${s.table}_ai AFTER INSERT ON ${s.table} BEGIN ${log(s.entity, `new.${s.id}`)} END;
           CREATE TRIGGER companion_${s.table}_ad AFTER DELETE ON ${s.table} BEGIN ${log(s.entity, `old.${s.id}`)} END;
           CREATE TRIGGER companion_${s.table}_au AFTER UPDATE OF ${s.update} ON ${s.table} BEGIN ${log(s.entity, `old.${s.id}`)} ${log(s.entity, `new.${s.id}`)} END;`)
       }
-      db.prepare("INSERT OR REPLACE INTO companion_meta (key, value) VALUES ('triggers', ?)").run(String(COMPANION_TRIGGERS))
+      db.prepare("INSERT OR REPLACE INTO companion_meta (key, value) VALUES ('triggers', ?)").run(String(CHANGE_LOG_TRIGGER_VERSION))
     }
-    // a database from before the log: everything in it is new to a phone
-    if (fresh) for (const s of COMPANION_SOURCES) db.exec(`INSERT OR IGNORE INTO companion_changes (entity, entity_id, at) SELECT DISTINCT '${s.entity}', ${s.id}, 0 FROM ${s.table}`)
+    // A database from before the change log needs an initial entry for existing entities.
+    if (fresh) for (const s of CHANGE_LOG_SOURCES) db.exec(`INSERT OR IGNORE INTO companion_changes (entity, entity_id, at) SELECT DISTINCT '${s.entity}', ${s.id}, 0 FROM ${s.table}`)
     db.exec('COMMIT')
   } catch (e) { db.exec('ROLLBACK'); throw e }
 }
@@ -327,7 +324,7 @@ export class Store {
     const hadPeople = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'people'").get()
     this.db.exec('CREATE TABLE IF NOT EXISTS people (email TEXT PRIMARY KEY, display_name TEXT, seen_names TEXT NOT NULL DEFAULT "[]", first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL)')
     if (!hadPeople) backfillPeople(this.db)
-    companionTables(this.db)
+    changeLogTables(this.db)
     // chat across meetings: its chunks, vectors and saved conversations (library/store.ts)
     libraryTables(this.db)
     // voices told apart by letter (Speaker A, B) are gone: a database from then loses the letters, so those lines say Them

@@ -4,9 +4,8 @@ import { expect, it } from 'vitest'
 
 const config = readFileSync(join(__dirname, '../electron-builder.yml'), 'utf8')
 
-it('declares the companion Bonjour service alongside its Local Network explanation', () => {
-  expect(config).toContain('NSLocalNetworkUsageDescription:')
-  expect(config).toMatch(/NSBonjourServices:\n      - _sufflor\._tcp\n/)
+it('does not declare local network or Bonjour permissions for the retired phone companion', () => {
+  expect(config).not.toMatch(/^\s*(NSLocalNetworkUsageDescription|NSBonjourServices):/m)
 })
 
 it('packages only the named macOS helpers, even if resources/bin contains stale files', () => {

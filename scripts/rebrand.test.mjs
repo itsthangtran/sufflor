@@ -25,18 +25,15 @@ test('keep marker', () => {
 
 test('idempotent', () => {
   const sample = [
-    "t('About Yogurt') so.yogurt.app so.yogurt.mcp _yogurt._tcp _yogurt\\._tcp",
-    "type: 'yogurt', protocol: 'tcp' https://yogurt.so/x · yogurt.so FrigadeHQ/yogurt",
+    "t('About Yogurt') so.yogurt.app so.yogurt.mcp",
+    'https://yogurt.so/x · yogurt.so FrigadeHQ/yogurt',
   ].join('\n')
   const once = rebrandText(sample)
   assert.notEqual(once, sample)
   assert.equal(rebrandText(once), once)
 })
 
-test('bonjour and urls', () => {
-  assert.equal(rebrandText('_yogurt._tcp'), '_sufflor._tcp')
-  assert.equal(rebrandText('_yogurt\\._tcp'), '_sufflor\\._tcp')
-  assert.equal(rebrandText("type: 'yogurt', protocol: 'tcp'"), "type: 'sufflor', protocol: 'tcp'")
+test('upstream URLs and repository', () => {
   assert.equal(rebrandText('https://yogurt.so/x'), 'https://github.com/itsthangtran/sufflor/x')
   assert.equal(rebrandText('· yogurt.so'), '· github.com')
   assert.equal(rebrandText('href="https:\\/\\/yogurt\\.so" · yogurt\\.so'), 'href="https:\\/\\/github\\.com\\/itsthangtran\\/sufflor" · github\\.com')

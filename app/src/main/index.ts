@@ -1,5 +1,4 @@
 import { createModelStorage, modelsInUse } from './models'
-import { importPhoneRecording } from './companion/phoneImport'
 import { loadWindowState, placeWindow, saveWindowState } from './windowState'
 import { trustSystemCertificates } from './systemCerts'
 import { createSavedTranscriptions } from './savedTranscription'
@@ -103,14 +102,9 @@ import { createQuietStart } from './quietStart'
 import { startArgs, startReason, type StartReason } from './startReason'
 import { quitCalledOff, quitting, recordingQuitGuard, started as startedAfterQuit } from './quitByUser'
 import { deleteRecording } from './deleteRecording'
-import { AUDIO_SCHEME, audioExts, createAudioHandler, playbackFile, trackFile, type AudioExt } from './audio'
+import { AUDIO_SCHEME, audioExts, createAudioHandler, trackFile, type AudioExt } from './audio'
 import { helperDecode, wavDecode } from './asr/backfill'
 import { finishQuit, hookUpdates, updatesOn } from './updates'
-import { companionDeviceName } from './companion/deviceName'
-import { createCompanion, type Companion } from './companion'
-import { askSources } from './companion/handlers'
-import { hookCompanion } from './companion/ipc'
-import { companionWanted } from './companion/gate'
 import { startMeetingAgent } from './agent'
 import { copyFile, mkdir, rename } from 'node:fs/promises'
 import type { NoteSaveResult, StartResult } from '../shared/types'
@@ -138,8 +132,6 @@ process.on('uncaughtException', (err) => console.error('uncaught exception', err
 const primary = app.requestSingleInstanceLock()
 if (!primary) app.quit()
 let win: BrowserWindow | undefined
-/** the iPhone companion once it has started (Settings → iPhone pairs and unpairs through it) */
-let companion: Companion | undefined
 let allowQuit = false
 let presentMain = (_foreground = false) => {}
 let updateMainMenu = () => {}
@@ -1217,9 +1209,7 @@ app.whenReady().then(() => {
       const recording = activeMeeting()
       if (recording) stopMeeting(recording.id, 'quit')
       // Music, recorder files and transcription still receive the same bounded graceful shutdown.
-      // the companion says goodbye on the network (so the phone sees the computer leave), for half a second at most
-      const companionStopped = Promise.race([companion?.stop(), new Promise((r) => setTimeout(r, 500))])
-      await Promise.all([media.resume(), settleRecording().then(() => settleTranscription()), companionStopped])
+      await Promise.all([media.resume(), settleRecording().then(() => settleTranscription())])
       allowQuit = true
       finishQuit()
     })().catch((err) => console.error('quit was cancelled because saving or shutdown failed', err)).finally(() => {
@@ -1328,49 +1318,6 @@ app.whenReady().then(() => {
     } catch (e) { console.warn('tidying prepared notes failed', e) }
   }
   tidyPrepared(); setInterval(tidyPrepared, 60_000).unref()
-  // The companion starts listening only when a phone is paired or Settings starts pairing.
-  app.on('will-quit', () => { void companion?.stop() })
-  const meetingsChanged = () => { win?.webContents.send('meetings:changed'); win?.webContents.send('folders:changed') }
-  const companionOn = companionWanted(process.env, isFake())
-  if (companionOn && !safeStorage.isEncryptionAvailable()) console.warn('COMPANION key not sealed: no system keychain')
-  const companionReady = !companionOn ? Promise.resolve(undefined) : createCompanion({
-    store, userDataDir: userDataDir(), seal: sealSecret, open: openSecret, appVersion: app.getVersion(),
-    deviceName: companionDeviceName, recording: () => !!activeMeeting(),
-    log: (...parts) => console.info(...parts),
-    // the phone's question asked like one in Ask (it is kept there too), answered once it's written
-    ask: async (question, scope) => {
-      if (askUnavailable()) throw new Error('waits for the meeting')
-      const meetingIds = scope?.meetingIds ?? (scope?.folderId ? store.folderMeetingIds(scope.folderId) : undefined)
-      const { id, done } = conversations.ask(null, question, meetingIds ? { scope: meetingIds } : {})
-      await done
-      const turn = conversations.view(id)?.turns.at(-1)
-      if (!turn || turn.status !== 'done') throw new Error('no answer')
-      return { answer: turn.answer, sources: askSources(turn.sources) }
-    },
-    // a meeting recorded on the phone: its audio goes where an imported file's would, then it is transcribed and its
-    // notes written the same way; the phone's transcript and draft notes show until this computer's replace them
-    importRecording: (m, audioPath, draft) => importPhoneRecording({ store, meetingDir, changed: meetingsChanged,
-      start: (id, again) => savedTranscriptions.start(id, again) }, m, audioPath, draft),
-    audioFiles: async (id) => {
-      await rejoined; await recordingSettled(id)
-      // the iPhone plays what the note's player plays: the mic without echo where there is one (#166)
-      return (['me', 'them'] as const).flatMap((track) => { const path = playbackFile(meetingDir(id), track, audioKinds); return path ? [{ track, path }] : [] })
-    },
-    ops: {
-      // a new revision; an open note takes it unless it was typed in since (then both texts are kept)
-      notesRewrite: (id, mine) => { notes.phoneMine(id, mine) },
-      // the same refusals and follow-ups as the window's own Delete and Restore
-      trashBlocked: (id) => id === resumingId || stopSavePending(id),
-      trashed: (id) => {
-        indexer.forget(id)
-        meetingsChanged()
-        if (route === `/note/${id}`) { route = ''; win?.webContents.send('nav:go', route) }
-      },
-      restored: (id) => { indexer.restored(id); meetingsChanged() },
-      foldersChanged: () => { win?.webContents.send('folders:changed'); folderSuggestions.refresh() },
-    },
-  }).then((c) => { companion = c; return c }, (err) => { console.error('COMPANION could not start', (err as Error).name); return undefined })
-  hookCompanion({ companion: companionReady, send: (s) => { if (win && !win.isDestroyed()) win.webContents.send('companion:status', s) } })
   ipcMain.handle('meetings:cards', (_e, o: { before?: { at: number; id: string }; limit?: number; folder?: string }) => {
     const limit = Math.max(1, Math.min(1000, Number(o?.limit) || 40))
     const b = o?.before

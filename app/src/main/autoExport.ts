@@ -135,6 +135,7 @@ export function createAutoExporter(d: {
     writeFileSync(tmp, JSON.stringify(index))
     renameSync(tmp, d.indexFile)
   }
+  // Existing cursors refer to this change log under its original on-disk name.
   const head = () => Number(d.store.db.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM companion_changes').get()?.seq ?? 0)
   const setFailed = (on: boolean, err?: unknown) => {
     if (on && !failed) console.error('auto export: could not save to the folder', err)

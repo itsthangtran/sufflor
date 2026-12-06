@@ -12,8 +12,6 @@ const ID = 'io.github.itsthangtran.sufflor'
 export const RULES = [
   [/\bso\.yogurt\.app\b/g, ID],
   [/\bso\.yogurt\.([a-z][a-z-]*)/g, `${ID}.$1`],
-  [/_yogurt(\\?)\._tcp/g, '_sufflor$1._tcp'],
-  [/type: 'yogurt', protocol: 'tcp'/g, "type: 'sufflor', protocol: 'tcp'"],
   // (\\?) also rewrites the regex-escaped forms tests use, e.g. https:\/\/yogurt\.so
   [/https:(\\?)\/\1\/yogurt\1\.so\b/g, 'https:$1/$1/github$1.com$1/itsthangtran$1/sufflor'],
   [/(?<![\w/.\\])yogurt(\\?)\.so\b/g, 'github$1.com'],
@@ -49,7 +47,7 @@ const FALSE_CLAIMS = { 'docs/README.md': /Frigade Inc|releases\/latest/ }
 
 const EXCLUDE = [
   // tools.json is generated from the app's MCP server, which is rebranded
-  /^ios\//, /^integrations\/(?!mcp\/tools\.json$)/, /^patches\//, /^pnpm-lock\.yaml$/, /(^|\/)LICENSE$/, /^THIRD_PARTY_NOTICES\.md$/,
+  /^integrations\/(?!mcp\/tools\.json$)/, /^patches\//, /^pnpm-lock\.yaml$/, /(^|\/)LICENSE$/, /^THIRD_PARTY_NOTICES\.md$/,
   /^app\/resources\/about\/Credits\.html$/, /^catalog\/licenses\.json$/, /^FORK\.md$/, /^scripts\/rebrand(\.test)?\.mjs$/,
   // fork docs name Yogurt on purpose: it is the upstream
   /^(AGENTS|CLAUDE)\.md$/, /^docs\/(fork|decisions)\//,
