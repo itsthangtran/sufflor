@@ -62,7 +62,7 @@ export async function hasInterceptor(bin: string): Promise<boolean> {
   if (known !== undefined) return known
   let out: string
   // not cached on failure: omp may be installed or repaired while Sufflor runs
-  try { out = (await promisify(execFile)(bin, ['--version'], { encoding: 'utf8', timeout: 10_000 })).stdout } catch { return false }
+  try { out = (await promisify(execFile)(bin, ['--version'], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, PATH: `${dirname(bin)}:${process.env.PATH ?? ''}` } })).stdout } catch { return false }
   const v = (/(\d+)\.(\d+)\.(\d+)/.exec(out) ?? []).slice(1).map(Number)
   const ok = v.length === 3 && (v[0] - 19 || v[1] - 4 || v[2] - 1) >= 0
   interceptor.set(bin, ok)
@@ -227,10 +227,12 @@ export async function openReadonly(p: {
       if (v !== 1 && v !== 2) throw new Error(`Unsupported omp RPC protocol ${String(v)}`)
       const tools = ((await s.request({ type: 'get_state' })).data as { dumpTools?: { name: string }[] } | undefined)?.dumpTools
       if (!tools?.length) throw new Error('omp did not report its tools')
-      // with the interceptor every MCP tool is allowed or blocked on each call; a server joining late must not fail the start
-      unsafe = unsafeTools(tools.map((t) => t.name), allow, denied).filter((n) => !(ic && n.startsWith('mcp__')))
+      unsafe = unsafeTools(tools.map((t) => t.name), allow, denied)
     } catch (e) { await s.close(); throw e }
     if (!unsafe.length) return s
+    // the interceptor blocks every MCP tool that is not allowed on each call: one whose server joined between the two checks
+    // must not fail the start; it is denied by name from the next start on
+    if (attempt > 0 && ic && unsafe.every((n) => n.startsWith('mcp__'))) { p.deny.push(...unsafe); return s }
     await s.close()
     if (attempt > 0) throw new Error(`omp still offers tools that are not read-only: ${unsafe.join(', ')}`)
     p.onLog?.(`denying ${unsafe.join(', ')}`)

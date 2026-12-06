@@ -79,17 +79,17 @@ it('blocks every MCP tool name except the allowed ones', () => {
   expect(blocked('read')).toBe(false)
 })
 
-it('starts at once when the interceptor blocks the MCP tools it does not allow', async () => {
+it('denies unknown MCP tools by name, and a server joining between the two starts does not fail the start', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fake-omp-'))
   const bin = join(dir, 'omp')
-  writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`)
+  writeFileSync(bin, `#!/bin/sh\nFAKE_OMP_LATE=1 exec "${process.execPath}" "${fake}" "$@"\n`)
   chmodSync(bin, 0o755)
   writeFileSync(join(dir, 'p.md'), '')
   const logs: string[] = []
   const deny: string[] = []
   await (await openReadonly({ bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md'), allow: [], deny, onLog: (l) => logs.push(l) })).close()
-  expect(deny).toEqual([])
-  expect(logs).toEqual([])
+  expect(logs).toEqual(['denying mcp__x_y'])
+  expect(deny).toEqual(['mcp__x_y', 'mcp__late'])
 })
 
 it('denies an unknown tool and restarts once, and allows no MCP tool, on an omp without the tool interceptor', async () => {

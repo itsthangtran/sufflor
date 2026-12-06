@@ -20,7 +20,9 @@ for await (const line of createInterface({ input: process.stdin })) {
   }
   if (cmd.id === undefined) continue
   const res = { id: cmd.id, type: 'response', command: cmd.type, success: true }
-  if (cmd.type === 'get_state') res.data = { dumpTools: [{ name: 'read' }, { name: 'bash' }, ...(overlay.includes('mcp__x_y') ? [] : [{ name: 'mcp__x_y' }])] }
+  // FAKE_OMP_LATE: a server that joins between Sufflor's two starts offers mcp__late at the second
+  const late = process.env.FAKE_OMP_LATE && overlay.includes('"mcp__x_y": deny') ? [{ name: 'mcp__late' }] : []
+  if (cmd.type === 'get_state') res.data = { dumpTools: [{ name: 'read' }, { name: 'bash' }, ...(overlay.includes('mcp__x_y') ? [] : [{ name: 'mcp__x_y' }]), ...late] }
   out(res)
   if (cmd.type !== 'prompt') continue
   if (cmd.message.includes('HANG')) { out({ type: 'agent_start' }); hanging = cmd.id; continue }
