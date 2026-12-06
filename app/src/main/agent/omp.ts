@@ -11,8 +11,10 @@ export const STATIC_DENY = ['edit', 'write', 'bash', 'eval', 'ast_edit', 'lsp', 
 export function readonlyOverlay(deny: string[], allow: string[]): string {
   const denied = [...new Set(deny)].filter((n) => !allow.includes(n))
   return [
-    '# Written by Sufflor at every start; edits are overwritten. Allow MCP tools in mcp-allow.txt.',
+    '# Written by Sufflor at every start; edits are overwritten. Allow MCP tools in Settings → Agent.',
     'tools:',
+    // MCP tools as top-level tools, so each is denied or allowed by name; as bash commands they would hide behind bash
+    '  commands: false',
     '  approvalMode: always-ask',
     '  approval:',
     '    task: allow',
@@ -22,6 +24,8 @@ export function readonlyOverlay(deny: string[], allow: string[]): string {
     '  enabled: false',
     'mcp:',
     '  enableProjectConfig: false',
+    // every server joins before ready, so get_state lists all MCP tools and each gets an allow or deny by name
+    '  startupTimeoutMs: 0',
     '',
   ].join('\n')
 }
@@ -174,7 +178,8 @@ export async function openReadonly(p: {
     // write and rename: another omp starting at the same time must never read a half-written overlay
     writeFileSync(p.overlayFile + '.tmp', readonlyOverlay(denied, p.allow))
     renameSync(p.overlayFile + '.tmp', p.overlayFile)
-    const s = await openOmp({ bin: p.bin, cwd: p.repos[0], onLog: p.onLog, args: ompArgs({ repos: p.repos, overlay: p.overlayFile, promptFile: p.promptFile, model: p.model }) })
+    // a hanging MCP server holds ready back up to omp's own 30 s limit (startupTimeoutMs: 0)
+    const s = await openOmp({ bin: p.bin, cwd: p.repos[0], readyTimeoutMs: 35_000, onLog: p.onLog, args: ompArgs({ repos: p.repos, overlay: p.overlayFile, promptFile: p.promptFile, model: p.model }) })
     let unsafe: string[]
     try {
       const v = s.ready.protocolVersion

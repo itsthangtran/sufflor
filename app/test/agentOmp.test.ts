@@ -65,6 +65,7 @@ it('flags tools that are neither read-only, allowed nor denied', () => {
   expect(o).toContain('"bash": deny')
   expect(o).toContain('enabled: false')
   expect(o).toContain('enableProjectConfig: false')
+  expect(o).toContain('commands: false')
 })
 
 it('denies an unknown tool and restarts once, or starts at once when it is allowed', async () => {
