@@ -10,7 +10,7 @@ const dirs: string[] = []
 afterEach(() => { dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })); delete process.env.YOGURT_USER_DATA; delete process.env.YOGURT_MODELS_DIR })
 const profile = () => { const d = mkdtempSync(join(tmpdir(), 'yogurt-models-')); dirs.push(d); process.env.YOGURT_USER_DATA = d; return d }
 
-// Windows: the installer asks where the models go and leaves the answer in models-dir.txt (build/installer.nsh)
+// The old Windows installer recorded its chosen models folder in models-dir.txt.
 describe('where the models are kept', () => {
   it('in the profile by default', () => {
     const d = profile()

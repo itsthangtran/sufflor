@@ -1,75 +1,17 @@
-# A release: `sh app/scripts/release.sh 0.3.0` sets the version, tags v0.3.0 and pushes; this builds Sufflor for Mac
-# (Apple Silicon), Windows (x64, unsigned) and Linux (x86_64 AppImage) and publishes one GitHub release with all
-# three, only once every build and its checks have worked.
-# Download links point at releases/latest/download/Sufflor-mac-arm64.dmg, Sufflor-windows-x64-setup.exe and
-# Sufflor-linux-x86_64-setup.AppImage, and installed copies update themselves from the same release
-# (latest-mac.yml → the .zip, latest.yml → Sufflor-windows-x64.exe, latest-linux.yml → Sufflor-linux-x86_64.AppImage;
-# app/src/main/updates.ts). The -setup files are byte-identical copies, so GitHub's download counts tell new installs
-# from updates; latest*.yml must never name them.
-# Running it by hand (Actions → Release → Run workflow) only builds: the files are attached to the run, nothing is published.
-# Windows and Linux are built by preview.yml, with the same checks (helpers run from the install folder, whisper-server
-# and parakeet-server transcribe); the Mac steps are below.
+# Disabled on GitHub for Sufflor. For a local Mac package, use sh app/scripts/release-mac.sh.
+# If enabled, a pushed version tag publishes the signed Apple Silicon build; a manual run only uploads artifacts.
 name: Release
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      draft:
-        description: Add Windows and Linux to this draft release (e.g. v0.3.0) that holds a Mac built by hand; empty = only build
-        type: string
-        default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  # what this run builds: everything (a tag, or a plain run by hand), or only Windows and Linux for a draft
-  plan:
-    runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.plan.outputs.build }}
-      mac: ${{ steps.plan.outputs.mac }}
-      ref: ${{ steps.plan.outputs.ref }}
-    steps:
-      - id: plan
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          DRAFT: ${{ inputs.draft }}
-        run: |
-          # every release, drafts too (a tag lookup doesn't find drafts)
-          release() { gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$1\")"; }
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            if [ -n "$(release "$GITHUB_REF_NAME")" ]; then
-              echo "::notice::$GITHUB_REF_NAME already has a release (published from a draft): nothing to build"
-              echo build=false >> "$GITHUB_OUTPUT"; exit 0
-            fi
-            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          if [ -z "$DRAFT" ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          echo "$DRAFT" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::draft is a tag like v0.3.0, not $DRAFT"; exit 1; }
-          r=$(release "$DRAFT")
-          [ -n "$r" ] || { echo "::error::No release $DRAFT"; exit 1; }
-          [ "$(echo "$r" | jq -r .draft)" = true ] || { echo "::error::$DRAFT is published already: only a draft gets files added"; exit 1; }
-          sha=$(echo "$r" | jq -r .target_commitish)
-          echo "$sha" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::$DRAFT must point at a commit (gh release create --target <sha>), not $sha"; exit 1; }
-          version=$(gh api "repos/$REPO/contents/app/package.json?ref=$sha" --jq .content | base64 -d | jq -r .version)
-          [ "v$version" = "$DRAFT" ] || { echo "::error::The app at $sha is $version, not ${DRAFT#v}"; exit 1; }
-          assets=$(echo "$r" | jq -r '.assets[].name')
-          for f in Sufflor-mac-arm64.dmg Sufflor-mac-arm64.zip latest-mac.yml; do
-            echo "$assets" | grep -qx "$f" || { echo "::error::$DRAFT has no $f: add the Mac built by hand first"; exit 1; }
-          done
-          echo "$assets" | grep -qE '^(Sufflor-windows-|Sufflor-linux-|latest\.yml|latest-linux\.yml)' && { echo "::error::$DRAFT has Windows or Linux files already"; exit 1; }
-          echo "::notice::Building Windows and Linux for $DRAFT at $sha"
-          echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=false" >> "$GITHUB_OUTPUT"; echo "ref=$sha" >> "$GITHUB_OUTPUT"
-
   build:
-    needs: plan
-    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.mac == 'true'
     # Xcode 26: the helpers use macOS 26's speech APIs
     runs-on: macos-26
     steps:
@@ -84,7 +26,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: The tag matches the app's version
         if: github.event_name == 'push' && github.ref_type == 'tag'
-        run: test "v$(node -p "require('./app/package.json').version")" = "${{ github.ref_name }}"
+        run: test "v$(node -p "require('./app/package.json').version")" = "$GITHUB_REF_NAME"
       - name: A release is signed and notarized
         if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
@@ -102,9 +44,7 @@ jobs:
       - name: Test
         run: pnpm -r test
       - name: Build
-        run: |
-          pnpm -C app run native
-          pnpm -C app exec electron-vite build
+        run: pnpm -C app build
       - name: Package
         env:
           CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
@@ -159,89 +99,46 @@ jobs:
           spctl -a -t open --context context:primary-signature -v app/dist/Sufflor-mac-arm64.dmg
           # stapling changed the disk image: its checksum in latest-mac.yml again
           node app/scripts/refresh-latest.mjs app/dist/latest-mac.yml
+      - name: Verify Mac release assets
+        run: |
+          version=$(node -p "require('./app/package.json').version")
+          node app/scripts/refresh-latest.mjs app/dist/latest-mac.yml --verify-mac "$version"
       - uses: actions/upload-artifact@v4
         with:
           name: yogurt-mac
           path: |
-            app/dist/*.dmg
-            app/dist/*.zip
-            app/dist/*.blockmap
+            app/dist/Sufflor-mac-arm64.dmg
+            app/dist/Sufflor-mac-arm64.dmg.blockmap
+            app/dist/Sufflor-mac-arm64.zip
+            app/dist/Sufflor-mac-arm64.zip.blockmap
             app/dist/latest-mac.yml
           if-no-files-found: error
 
-  # Windows and Linux: the preview build and its checks, with the files installed copies update from
-  other:
-    needs: plan
-    if: needs.plan.outputs.build == 'true'
-    uses: ./.github/workflows/preview.yml
-    with:
-      ref: ${{ needs.plan.outputs.ref }}
-      release: true
-    # the Windows installer is signed with Artifact Signing: GitHub hands the build a short-lived sign-in token (no stored secret)
-    permissions:
-      contents: read
-      id-token: write
-
-  # only a pushed tag publishes, and only once all three built; a run by hand never does
   publish:
-    needs: [plan, build, other]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.plan.outputs.build == 'true'
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: yogurt-mac
           path: files
-          merge-multiple: true
       - name: Publish
+        working-directory: files
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ls -la files
-          # the website's copies are there and identical, and installed copies keep updating from the plain names
-          cd files
-          for f in Sufflor-windows-x64.exe Sufflor-windows-x64-setup.exe latest.yml Sufflor-linux-x86_64.AppImage Sufflor-linux-x86_64-setup.AppImage latest-linux.yml; do
-            [ -f "$f" ] || { echo "::error::$f is missing"; exit 1; }
+          assets=(Sufflor-mac-arm64.dmg Sufflor-mac-arm64.dmg.blockmap Sufflor-mac-arm64.zip Sufflor-mac-arm64.zip.blockmap latest-mac.yml)
+          shopt -s nullglob dotglob
+          downloaded=(*)
+          [ "${#downloaded[@]}" -eq "${#assets[@]}" ] || { echo '::error::Unexpected Mac release asset count'; exit 1; }
+          for f in "${assets[@]}"; do
+            [ -f "$f" ] && [ -s "$f" ] || { echo "::error::$f is missing or empty"; exit 1; }
           done
-          cmp Sufflor-windows-x64.exe Sufflor-windows-x64-setup.exe
-          cmp Sufflor-linux-x86_64.AppImage Sufflor-linux-x86_64-setup.AppImage
-          grep -q 'Sufflor-windows-x64\.exe' latest.yml && grep -q 'Sufflor-linux-x86_64\.AppImage' latest-linux.yml || { echo "::error::latest*.yml lost the installer"; exit 1; }
-          if grep -q -- '-setup\.' latest*.yml; then echo "::error::latest*.yml must not name the website's copies"; exit 1; fi
-          cd ..
-          gh release create "${{ github.ref_name }}" files/* --repo "${{ github.repository }}" --title "Sufflor ${GITHUB_REF_NAME#v}" --generate-notes --latest
-
-  # a draft with a Mac built by hand gets the Windows and Linux files; it stays a draft
-  draft:
-    needs: [plan, other]
-    if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && needs.plan.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: files
-          merge-multiple: true
-      - name: Add to the draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          DRAFT: ${{ inputs.draft }}
-        run: |
-          ls -la files
-          # the website's copies are there and identical, and installed copies keep updating from the plain names
-          cd files
-          for f in Sufflor-windows-x64.exe Sufflor-windows-x64-setup.exe latest.yml Sufflor-linux-x86_64.AppImage Sufflor-linux-x86_64-setup.AppImage latest-linux.yml; do
-            [ -f "$f" ] || { echo "::error::$f is missing"; exit 1; }
-          done
-          cmp Sufflor-windows-x64.exe Sufflor-windows-x64-setup.exe
-          cmp Sufflor-linux-x86_64.AppImage Sufflor-linux-x86_64-setup.AppImage
-          grep -q 'Sufflor-windows-x64\.exe' latest.yml && grep -q 'Sufflor-linux-x86_64\.AppImage' latest-linux.yml || { echo "::error::latest*.yml lost the installer"; exit 1; }
-          if grep -q -- '-setup\.' latest*.yml; then echo "::error::latest*.yml must not name the website's copies"; exit 1; fi
-          cd ..
-          id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$DRAFT\" and .draft) | .id")
-          [ -n "$id" ] || { echo "::error::$DRAFT is no longer a draft"; exit 1; }
-          # never --clobber: a file already there means something else went wrong
-          gh release upload "$DRAFT" files/* --repo "$REPO"
-          gh api "repos/$REPO/releases/$id" --jq '.assets[].name'
-          echo "::notice::Added to the draft $DRAFT. Check it, then publish: gh release edit $DRAFT --draft=false --latest"
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "Sufflor ${GITHUB_REF_NAME#v}" --generate-notes --latest
 
   # ask Vercel to rebuild the site so the Updates page shows this release
   refresh-site:

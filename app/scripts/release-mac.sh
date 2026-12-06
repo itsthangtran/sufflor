@@ -7,6 +7,7 @@
 # Builds into dist/ only: with another output folder electron-builder packs the whole project.
 # To build while a copy from dist/ is running, run this in a separate checkout (git worktree).
 set -e
+[ "$(uname -s)" = Darwin ] || { echo 'Sufflor packaging is macOS-only.' >&2; exit 1; }
 ID="${YOGURT_SIGN_ID:-Christian Mathiesen (2JNSQVN3N8)}"
 LOCAL=0
 if [ "$ID" = 'Sufflor Local' ]; then

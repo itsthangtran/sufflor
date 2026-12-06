@@ -1,7 +1,7 @@
 // Run with Electron: electron scripts/engine-model-smoke.cjs /path/to/app.asar /path/to/model.gguf
 // The packaged notes engine does what the app does after a meeting: checks the graphics, loads a real model with the
 // app's context sizes, and writes a few words. Each step's time is printed, so a stall shows where it stopped.
-// CI only (preview.yml, engine-real.yml): no real profile, microphone or meeting is opened.
+// Uses no real profile, microphone or meeting.
 const { app, utilityProcess } = require('electron')
 const { mkdtempSync, rmSync, existsSync, readFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')

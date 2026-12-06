@@ -37,8 +37,6 @@ export const FILE_RULES = {
   ],
   // the clone folder is named after the repo
   'docs/building.md': [[/^cd yogurt$/m, 'cd sufflor']],
-  // NSIS appends \Sufflor to a chosen install folder whose path lacks the app name
-  'app/scripts/windows-installer-check.py': [[/Yogurt(Test|Models)\b/g, 'Sufflor$1']],
   // the fork tracks its agent context files, which upstream keeps out of the repo
   'app/test/noPlanDocs.test.ts': [[/\.split\('\\n'\)\.filter\(Boolean\)/, ".split('\\n').filter((p) => p && !/^(AGENTS|CLAUDE)\\.md$/.test(p))"]],
   // the fork has no releases, and Frigade does not sign its builds
