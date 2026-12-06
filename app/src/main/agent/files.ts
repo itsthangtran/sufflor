@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Card } from '../../shared/agent'
 import { SYSTEM_PROMPT } from './prompt'
@@ -16,6 +16,12 @@ export function readState(userData: string): AgentState {
 export function writeState(userData: string, s: AgentState): void {
   mkdirSync(userData, { recursive: true })
   writeFileSync(join(userData, 'agent.json'), JSON.stringify(s), { mode: 0o600 })
+}
+
+/** project files of the agent before folders held the context: no longer read, so the app points the user at them */
+export function oldProjectFiles(userData: string): string[] {
+  const dir = join(userData, 'projects')
+  try { return readdirSync(dir).filter((f) => f.endsWith('.md')).sort().map((f) => join(dir, f)) } catch { return [] }
 }
 
 export function agentDir(userData: string): string {

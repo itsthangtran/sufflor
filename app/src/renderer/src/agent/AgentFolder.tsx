@@ -1,5 +1,6 @@
 // shortcut: English only; move to t() and add every locale table when the agent ships
 import { useEffect, useState } from 'react'
+import { OldProjects } from './AgentSettings'
 
 type MeetingFolder = { folder: { id: string; name: string } | null; folders: { id: string; name: string }[]; error: string | null }
 
@@ -9,6 +10,10 @@ export function AgentFolder({ meetingId }: { meetingId: string }) {
   const [state, setState] = useState<MeetingFolder | null>(null)
   const [changing, setChanging] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [old, setOld] = useState<string[]>([])
+  const none = state?.folders.length === 0
+  // no folder has a context yet: someone upgrading may still have project files from before
+  useEffect(() => { if (none) void agent.status().then((s) => setOld(s?.oldProjects ?? [])) }, [none])
   useEffect(() => {
     setChanging(false)
     setFailed(false)
@@ -45,6 +50,7 @@ export function AgentFolder({ meetingId }: { meetingId: string }) {
         {picker}
       </>}
       {failed && <span className="agent-card-warning">Could not use that folder</span>}
+      {none && <OldProjects files={old} />}
     </div>
   )
 }

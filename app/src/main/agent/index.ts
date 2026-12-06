@@ -7,7 +7,7 @@ import { isId } from '../ipcArgs'
 import type { Segment, Store } from '../store'
 import { BRIEF_MAX, BRIEF_SYSTEM_PROMPT, prepareBrief } from './brief'
 import { fakeSession } from './fakeSession'
-import { agentDir, overlayPath, readAllow, readBrief, readCards, readState, writeAllow, writeBrief, writeCards, writePromptFile, writeState } from './files'
+import { agentDir, oldProjectFiles, overlayPath, readAllow, readBrief, readCards, readState, writeAllow, writeBrief, writeCards, writePromptFile, writeState } from './files'
 import { resolveAgentFolder } from './folder'
 import { findOmp, ompArgs, openOmp, openReadonly, runnable } from './omp'
 import { parseProject, PROJECT_TEMPLATE } from './project'
@@ -82,7 +82,7 @@ export function startMeetingAgent(d: {
 
   ipcMain.handle('agent:status', (e) => {
     if (!ours(e)) return null
-    return { fake: d.fake, omp: d.fake ? null : ompBin(), model: readState(d.userData).model }
+    return { fake: d.fake, omp: d.fake ? null : ompBin(), model: readState(d.userData).model, oldProjects: oldProjectFiles(d.userData) }
   })
   ipcMain.handle('agent:models', async (e) => {
     if (!ours(e)) return null
