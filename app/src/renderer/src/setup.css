@@ -58,8 +58,6 @@
 .settings-backup { padding:20px; }
 .settings-backup>.settings-description { margin:0; }
 .settings-backup-actions { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px; }
-.settings-about-actions { justify-content:space-between; }
-.settings-about-actions .workspace-button { font-size:13px; }
 .settings-backup-status { display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;margin-top:12px;font-size:12px;line-height:18px; }
 .voice-model-status { gap:6px;margin-top:8px;min-height:26px; }
 .voice-model-status>svg { flex:none; }
