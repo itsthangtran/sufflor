@@ -1,23 +1,48 @@
-# Every push and pull request: typecheck, unit tests, then the end-to-end tests with stand-ins (YOGURT_FAKE), hidden.
+# Every push to main and every pull request: typecheck, unit tests, then the end-to-end tests with stand-ins (YOGURT_FAKE), hidden.
 # The Mac job runs everything; Linux typechecks, unit-tests, builds its helpers and runs the e2e specs that work there. Sufflor does not support Windows.
 name: CI
 
-# Docs, licence text and the iPhone app (ios/, tested with swift test) don't run it. A newer push to the same branch
-# stops the run before it: macOS minutes cost ten times Linux ones.
+# A newer push to the same branch stops the run before it: macOS minutes cost ten times Linux ones.
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', 'LICENSE', 'ios/**']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md', 'LICENSE', 'ios/**']
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
 jobs:
+  gate:
+    # The heavy jobs skip when only docs, Markdown, the licence or the iPhone app (ios/, tested with swift test) changed,
+    # or when a push to main carries a tree a merged PR already passed. Skipped jobs still count as passed checks, which
+    # trigger-level paths-ignore would not: required checks would wait forever on a docs-only PR.
+    runs-on: ubuntu-latest
+    outputs:
+      tested: ${{ steps.gate.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: bash .github/scripts/ci-gate.sh | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: gate
+    # also when the gate itself failed: then nothing is known to be tested
+    if: ${{ !cancelled() && needs.gate.outputs.tested != 'true' }}
     # Xcode 26: the helpers use macOS 26's speech APIs. The Mac end-to-end tests are split over 4 machines at once
     # (about 53 min on one); this is a public repo, so the Mac runners cost nothing. Part 1 also typechecks and unit-tests.
     name: test (${{ matrix.shard }}/4)
@@ -77,6 +102,8 @@ jobs:
           if-no-files-found: ignore
 
   other:
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.tested != 'true' }}
     # Linux: the app builds, its tests pass and it starts (fake mode) with the Mac-only features hidden
     strategy:
       fail-fast: false
@@ -149,3 +176,18 @@ jobs:
           name: e2e-report-${{ runner.os }}
           path: app/test-results
           if-no-files-found: ignore
+
+  ci:
+    # the one required check: a matrix job skipped by its `if` reports under its unexpanded name, so the per-job
+    # checks cannot be required. Passes when the heavy jobs passed, or were skipped because the gate said tested.
+    needs: [gate, test, other]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TESTED: ${{ needs.gate.outputs.tested }}
+          RESULTS: ${{ needs.test.result }} ${{ needs.other.result }}
+        run: |
+          for r in $RESULTS; do
+            [ "$r" = success ] || { [ "$r" = skipped ] && [ "$TESTED" = true ]; } || { echo "::error::a CI job ended $r"; exit 1; }
+          done
