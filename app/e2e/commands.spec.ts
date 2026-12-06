@@ -122,14 +122,6 @@ test('@everywhere search returns focus with the same ring the opener had', async
     await page.keyboard.press('Escape')
     await expect(search).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true)
-
-    if (await page.evaluate(() => window.yogurt.capabilities.calendarLink)) {
-      await openFromCorner(page, 'settings-open', 'connections')
-      await expect(page.getByTestId('calendar-link-add')).toHaveAttribute('aria-expanded', 'true')
-      const input = page.getByTestId('calendar-link-input')
-      await expect(input).toBeVisible()
-      await expect(input).not.toBeFocused()
-    }
   } finally { await app.close() }
 })
 

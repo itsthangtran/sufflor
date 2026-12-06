@@ -5,8 +5,6 @@ import { join } from 'node:path'
 import { MCP_TOOLS } from '../src/main/mcp/server'
 import { setup, call, json } from './mcpRig'
 import { serveMcp } from '../src/main/mcp/socket'
-import { mcpAddress } from '../src/main/mcp/paths'
-import { randomBytes } from 'node:crypto'
 
 describe('the MCP server', () => {
   it('says who it is and that it has tools, in the protocol version the app asked for when it knows it', async () => {
@@ -31,24 +29,6 @@ describe('the MCP server', () => {
     expect(tools.map((t) => t.name).filter((n) => /empty|purge|delete_meeting|delete_audio|forever/.test(n))).toEqual([])
     expect(MCP_TOOLS).toEqual(tools)
   })
-  it("tells other apps' models about the Mac on a Mac, and about Ogg files on Windows and Linux", async () => {
-    const audioText = async (platform?: string) => {
-      const { mcp } = setup({ platform })
-      const init = await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) as { result: { instructions: string } }
-      const list = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) as { result: { tools: Array<{ name: string; description: string }> } }
-      return [init.result.instructions, list.result.tools.find((t) => t.name === 'get_audio')!.description]
-    }
-    const mac = "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a. Gives paths, which apps on this Mac can open."
-    const here = await audioText()
-    expect(here).toEqual([expect.stringMatching(/^Sufflor holds the person's meeting notes, transcripts and recordings on this Mac\. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio\./), mac])
-    expect(await audioText('darwin')).toEqual(here)
-    for (const p of ['win32', 'linux']) {
-      const [instructions, audio] = await audioText(p)
-      expect(instructions).toContain('on this computer.')
-      expect(audio).toContain('Ogg Opus in .ogg')
-      expect(`${instructions} ${audio}`).not.toMatch(/this Mac/)
-    }
-  }, 120_000) // four databases: under a second on a Mac, but up to ~40 s on GitHub's Windows runners
   it('answers notifications with nothing, pings with an empty result, and anything else with method not found', async () => {
     const { mcp } = setup()
     expect(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull()
@@ -127,11 +107,10 @@ describe('the MCP server', () => {
   })
 })
 
-// a Unix socket on a Mac and Linux, a named pipe on Windows
 describe('the MCP socket', () => {
   it('speaks one JSON message a line, and knows which apps are connected', async () => {
     const { mcp, dir } = setup()
-    const path = mcpAddress(process.platform, dir, randomBytes(8).toString('hex'))
+    const path = join(dir, 'mcp.sock')
     const seen: string[][] = []
     const server = await serveMcp(path, mcp, (names) => seen.push(names))
     try {
@@ -150,7 +129,7 @@ describe('the MCP socket', () => {
       expect(seen).toEqual([['Claude'], []])
     } finally { await server.close() }
   })
-  it.skipIf(process.platform === 'win32')('replaces a socket file left by a crash', async () => {
+  it('replaces a socket file left by a crash', async () => {
     const { mcp, dir } = setup()
     const path = join(dir, 'mcp.sock')
     writeFileSync(path, '')

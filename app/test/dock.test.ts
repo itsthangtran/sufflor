@@ -9,7 +9,7 @@ vi.mock('electron', () => ({ app: native.app }))
 import { setDockVisible } from '../src/main/dock'
 
 const window = () => ({ isDestroyed: vi.fn(() => false), isFocused: vi.fn(() => true), show: vi.fn(), focus: vi.fn() })
-const apply = (on: boolean, win?: ReturnType<typeof window>, os: NodeJS.Platform = 'darwin') => setDockVisible(on, win as unknown as BrowserWindow, os)
+const apply = (on: boolean, win?: ReturnType<typeof window>) => setDockVisible(on, win as unknown as BrowserWindow)
 beforeEach(() => { vi.clearAllMocks(); native.visible = false })
 
 it('leaves default startup alone and applies the saved Dock-off choice without taking focus', () => {
@@ -41,7 +41,7 @@ it('keeps the focused Settings window usable when the policy changes', () => {
   expect(native.app.focus.mock.invocationCallOrder[0]).toBeLessThan(win.focus.mock.invocationCallOrder[0])
 })
 
-it('never focuses a background or destroyed window, or touches other platforms', () => {
+it('never focuses a background or destroyed window', () => {
   const win = window()
   win.isFocused.mockReturnValue(false)
   apply(true, win)
@@ -50,6 +50,5 @@ it('never focuses a background or destroyed window, or touches other platforms',
   expect(native.app.focus).not.toHaveBeenCalled()
   expect(win.focus).not.toHaveBeenCalled()
   expect(win.show).not.toHaveBeenCalled()
-  for (const os of ['win32', 'linux'] as const) apply(true, win, os)
   expect(native.app.setActivationPolicy).toHaveBeenCalledTimes(2)
 })

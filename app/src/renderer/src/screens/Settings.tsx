@@ -13,7 +13,6 @@ import type { AppVisibility, AutoExportState, McpStatus, PermissionKind, Permiss
 import { notesDownloadText, notesUpgradeSize } from '../notesSetup'
 import { PermissionRow } from '../components/PermissionRow'
 import { LOCALES, t } from '../../../shared/i18n'
-import { onMac, osWords } from '../keys'
 import { applyLanguage } from '../i18n'
 import { flushOpenNotes } from '../noteAutosave'
 import { Jargon } from '../components/Jargon'
@@ -24,7 +23,6 @@ import { SettingsToggle } from '../components/SettingsToggle'
 import { VoiceModelStatus } from '../components/VoiceModelStatus'
 import { CalendarSettings } from '../components/CalendarSettings'
 import { PhoneSettings } from '../components/PhoneSettings'
-import { supportedKinds } from '../../../shared/platform'
 import { Swap, SwapText } from '../components/Swap'
 import { earlierStep, savingText, type Earlier } from '../autoExportProgress'
 
@@ -33,11 +31,7 @@ export function NextMeetingSetting({ visible, on, onChange }: { visible: boolean
   return <div className="settings-row">
     <div className="settings-row-copy">
       <label htmlFor="settings-next-meeting" className="settings-label">{t('Show the next meeting')}</label>
-      <p id="next-meeting-description" className="settings-description">{osWords({
-        mac: t('Beside the Sufflor icon in the menu bar.'),
-        windows: t('In the tooltip of the Sufflor icon in the notification area.'),
-        linux: t('In the tooltip of the Sufflor icon in the tray.'),
-      })}</p>
+      <p id="next-meeting-description" className="settings-description">{t('Beside the Sufflor icon in the menu bar.')}</p>
     </div>
     <SettingsToggle id="settings-next-meeting" role="switch" aria-checked={on} aria-describedby="next-meeting-description" onClick={() => onChange(!on)} className="settings-toggle">
       <span className="settings-toggle-knob" />
@@ -45,10 +39,7 @@ export function NextMeetingSetting({ visible, on, onChange }: { visible: boolean
   </div>
 }
 
-const THEMES = () => [['system', osWords({ mac: t('Match my Mac'), windows: t('Match Windows'), linux: t('Match my system') })], ['light', t('Light')], ['dark', t('Dark')]] as const
-// each computer's own words for starting at login and its icon's place: the menu bar, the notification area, the tray
-const loginLabel = () => osWords({ mac: t('Open Sufflor when your Mac starts'), windows: t('Open Sufflor when Windows starts'), linux: t('Open Sufflor when you log in') })
-const trayLabel = () => window.yogurt.os === 'win32' ? t('Show Sufflor in the notification area') : t('Show Sufflor in the tray')
+const THEMES = () => [['system', t('Match my Mac')], ['light', t('Light')], ['dark', t('Dark')]] as const
 
 const settingsRetried = new EventTarget()
 
@@ -133,14 +124,6 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
     const on = !prefs.stopWhenCallEnds
     return general.save(async () => { await window.yogurt.settings.setStopWhenCallEnds(on); setPrefs(p => p && { ...p, stopWhenCallEnds: on }) }, 'settings-auto-stop-retry')
   }
-  const menuBar = () => {
-    if (!prefs) return
-    const on = !prefs.showInMenuBar
-    return general.save(async () => {
-      await window.yogurt.settings.setShowInMenuBar(on)
-      setPrefs(p => p && { ...p, showInMenuBar: on })
-    }, 'settings-menu-bar-retry')
-  }
   const recordingPill = () => {
     if (!prefs?.showInMenuBar || general.busy('recording-pill-retry')) return
     const on = !prefs.showRecordingPill
@@ -156,11 +139,10 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
   }
 
   const permissions = (kinds: PermissionKind[], heading = t('What Sufflor can use')) => {
-    const supported = supportedKinds(window.yogurt.capabilities).filter(k => kinds.includes(k))
-    return supported.length > 0 && <>
+    return <>
       <h2 className="settings-section-heading">{heading}</h2>
       <LoadingContent pending={!perms}><ul className="settings-group">
-        {supported.map(k => <PermissionRow key={k} kind={k} status={perms?.[k]} onAsk={() => void window.yogurt.permissions.request(k).then(reload)} />)}
+        {kinds.map(k => <PermissionRow key={k} kind={k} status={perms?.[k]} onAsk={() => void window.yogurt.permissions.request(k).then(reload)} />)}
       </ul></LoadingContent>
     </>
   }
@@ -177,7 +159,7 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
     previousPage.current = focus
   }, [focus])
 
-  // While filtering, index the same localized rows and platform-specific controls the person can open.
+  // While filtering, index the same localized rows and controls the person can open.
   const page = (id: SettingsSection, content: () => ReactNode) => (id === section || indexing) && (
     <div key={id} hidden={id !== section} className="settings-content" data-settings-section={id} data-testid={`settings-page-${id}`}>
       <h2 className="settings-heading" ref={id === section ? heading : undefined} tabIndex={-1}>{sections[id].label()}</h2>
@@ -209,15 +191,15 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
             }} />
             <div className="settings-row">
               <div className="settings-row-copy">
-                <p className="settings-label">{loginLabel()}</p>
+                <p className="settings-label">{t('Open Sufflor when your Mac starts')}</p>
                 <p className="settings-description">{t('Closing the window keeps Sufflor running.')}</p>
               </div>
-              <SettingsToggle data-testid="login-toggle" disabled={!prefs} role="switch" aria-checked={!!prefs?.openAtLogin} aria-label={loginLabel()} onClick={login}
+              <SettingsToggle data-testid="login-toggle" disabled={!prefs} role="switch" aria-checked={!!prefs?.openAtLogin} aria-label={t('Open Sufflor when your Mac starts')} onClick={login}
                 className="settings-toggle">
                 <span className="settings-toggle-knob" />
               </SettingsToggle>
             </div>
-            {onMac() ? <div className="settings-row">
+            <div className="settings-row">
               <label htmlFor="settings-visibility" className="settings-label settings-row-copy truncate">{t('Show Sufflor in')}</label>
               <span className="settings-select-wrap">
                 <select id="settings-visibility" data-testid="settings-visibility" value={prefs?.appVisibility ?? 'both'} disabled={!prefs}
@@ -228,16 +210,12 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
                 </select>
                 <ChevronDown size={14} aria-hidden="true" />
               </span>
-            </div> : <div className="settings-row">
-              <p className="settings-label settings-row-copy truncate">{trayLabel()}</p>
-              <SettingsToggle data-testid="menu-bar-toggle" role="switch" aria-checked={!!prefs?.showInMenuBar} aria-label={trayLabel()} onClick={menuBar}
-                className="settings-toggle"><span className="settings-toggle-knob" /></SettingsToggle>
-            </div>}
+            </div>
             <NextMeetingSetting visible={!!prefs?.showInMenuBar} on={prefs?.showNextMeeting ?? true} onChange={on => general.save(async () => {
               await window.yogurt.settings.setShowNextMeeting(on)
               setPrefs(p => p && { ...p, showNextMeeting: on })
             }, 'settings-next-meeting-retry')} />
-            {onMac() && <div className="settings-row">
+            <div className="settings-row">
               <div className="settings-row-copy">
                 <label htmlFor="recording-pill-toggle" className="settings-label">{t('Show floating recording pill')}</label>
                 <p id="recording-pill-description" className="settings-description">{prefs?.showInMenuBar === false
@@ -247,7 +225,7 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
               <SettingsToggle id="recording-pill-toggle" data-testid="recording-pill-toggle" role="switch" aria-checked={prefs?.showRecordingPill ?? true}
                 aria-disabled={!prefs?.showInMenuBar} aria-describedby="recording-pill-description"
                 className="settings-toggle" onClick={recordingPill}><span className="settings-toggle-knob" /></SettingsToggle>
-            </div>}
+            </div>
           </LoadingContent></div>
           <button data-testid="settings-shortcuts" className="settings-row settings-group" onClick={shortcuts}>
             <span className="settings-label settings-row-copy">{t('Keyboard shortcuts')}</span>
@@ -368,10 +346,10 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
           {permissions(['notifications'], t('System notifications'))}
         </>)}
         {page('connections', () => <>
-          {window.yogurt.capabilities.calendar && <CalendarSettings connect={focus === 'calendar'} access={perms?.calendar} onAccessChanged={reload} />}
+          <CalendarSettings connect={focus === 'calendar'} access={perms?.calendar} onAccessChanged={reload} />
           <AiApps />
 
-          {onMac() && <PhoneSettings />}
+          <PhoneSettings />
         </>)}
         {page('storage', () => <>
           <div className="settings-group"><LoadingContent pending={!prefs} testId="settings-loading" onReady={() => setStorageReady(true)}>
@@ -559,7 +537,7 @@ function Backup({ onImported }: { onImported(): void }) {
             <p data-testid="backup-said" data-kind={said.kind} className={`settings-backup-status ${said.kind === 'error' ? 'text-danger' : 'text-ink'}`}>
               {said.kind === 'exported' && <>
                 <span className="flex items-center gap-1.5"><Check size={14} aria-hidden="true" className="text-muted" />{t('Exported {count} meetings', { count: said.count })}</span>
-                <button data-testid="backup-show" onClick={() => window.yogurt.backup.show()} className="ghost-btn">{osWords({ mac: t('Show in Finder'), windows: t('Show in File Explorer'), linux: t('Show in Files') })}</button>
+                <button data-testid="backup-show" onClick={() => window.yogurt.backup.show()} className="ghost-btn">{t('Show in Finder')}</button>
               </>}
               {said.kind === 'imported' && <span className="flex items-center gap-1.5"><Check size={14} aria-hidden="true" className="text-muted" />
                 {said.added ? t('Added {count} meetings.', { count: said.added }) : t('Nothing new in this backup.')}
@@ -668,7 +646,7 @@ function AiApps() {
         <div className="settings-row">
           <div className="settings-row-copy">
             <p className="settings-label">{t('Let AI apps read your meetings')}</p>
-            <p className="settings-description">{osWords({ mac: t('Apps on this Mac can read your meetings, notes, transcripts and recordings. If an app uses an online AI, what it reads goes to that AI.'), other: t('Apps on this computer can read your meetings, notes, transcripts and recordings. If an app uses an online AI, what it reads goes to that AI.') })}</p>
+            <p className="settings-description">{t('Apps on this Mac can read your meetings, notes, transcripts and recordings. If an app uses an online AI, what it reads goes to that AI.')}</p>
           </div>
           <SettingsToggle data-testid="ai-apps-toggle" role="switch" aria-checked={on} aria-label={t('Let AI apps read your meetings')} onClick={toggle} className="settings-toggle">
             <span className="settings-toggle-knob" />

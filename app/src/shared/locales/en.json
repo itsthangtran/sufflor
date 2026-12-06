@@ -21,7 +21,6 @@
   "On copied summaries and saved Markdown files.": "On copied summaries and saved Markdown files.",
   "Stop recording when the call ends": "Stop recording when the call ends",
   "Your notes, transcript, and previous audio are kept. Your edited summary will be replaced when you stop recording.": "Your notes, transcript, and previous audio are kept. Your edited summary will be replaced when you stop recording.",
-  "Sufflor reads speaker names from supported call windows and adds them to the transcript.": "Sufflor reads speaker names from supported call windows and adds them to the transcript.",
   "Allow microphone access to transcribe your voice.": "Allow microphone access to transcribe your voice.",
   "The permission may mention your screen. Only sound is recorded to transcribe the other speakers.": "The permission may mention your screen. Only sound is recorded to transcribe the other speakers.",
   "With Accessibility access, Sufflor reads speaker names from supported call windows and adds them to the transcript.": "With Accessibility access, Sufflor reads speaker names from supported call windows and adds them to the transcript.",
@@ -86,10 +85,6 @@
   "{count} meetings, with their notes, transcripts and recordings, are removed from this Mac for good.": {
     "one": "1 meeting, with its notes, transcript and recordings, is removed from this Mac for good.",
     "other": "{count} meetings, with their notes, transcripts and recordings, are removed from this Mac for good."
-  },
-  "{count} meetings, with their notes, transcripts and recordings, are removed from this computer for good.": {
-    "one": "1 meeting, with its notes, transcript and recordings, is removed from this computer for good.",
-    "other": "{count} meetings, with their notes, transcripts and recordings, are removed from this computer for good."
   },
   "{count} languages supported": {
     "one": "{count} language supported",
@@ -234,8 +229,6 @@
   "Show Sufflor in": "Show Sufflor in",
   "Show the next meeting": "Show the next meeting",
   "Beside the Sufflor icon in the menu bar.": "Beside the Sufflor icon in the menu bar.",
-  "In the tooltip of the Sufflor icon in the notification area.": "In the tooltip of the Sufflor icon in the notification area.",
-  "In the tooltip of the Sufflor icon in the tray.": "In the tooltip of the Sufflor icon in the tray.",
   "Menu bar and Dock": "Menu bar and Dock",
   "Menu bar only": "Menu bar only",
   "Dock only": "Dock only",
@@ -357,11 +350,7 @@
   "Detects the language and transcribes when Parakeet can’t.": "Detects the language and transcribes when Parakeet can’t.",
   "Detects the spoken language for transcription.": "Detects the spoken language for transcription.",
   "Transcribes languages Parakeet doesn’t cover and takes over if needed.": "Transcribes languages Parakeet doesn’t cover and takes over if needed.",
-  "Transcribes other languages after the meeting.": "Transcribes other languages after the meeting.",
-  "Transcribes English.": "Transcribes English.",
-  "Transcribes recordings after the meeting.": "Transcribes recordings after the meeting.",
   "Transcribes your meetings.": "Transcribes your meetings.",
-  "Takes over if a larger transcription model is too slow.": "Takes over if a larger transcription model is too slow.",
   "A transcription model Sufflor isn’t using.": "A transcription model Sufflor isn’t using.",
   "The voice model is downloading ({percent}).": "The voice model is downloading ({percent}).",
   "Waiting to download": "Waiting to download",

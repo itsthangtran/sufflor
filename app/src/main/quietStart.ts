@@ -32,13 +32,11 @@ export function createQuietStart(o: { reason: StartReason; quit(): void; busy():
   return {
     quiet: () => quiet,
     /** a window at start: not for a login or an AI app's start */
-    window: () => o.reason === 'user' || o.reason === 'update',
+    window: () => o.reason === 'user',
     /** one round of call watching, skipped while quiet */
     detect: async (tick: () => Promise<unknown>) => { if (!quiet) await tick() },
     /** the person opened Sufflor */
     opened: normal,
-    /** Sufflor was started again while running (second-instance): a login start makes it normal too */
-    startedAgain: (reason: StartReason) => { if (reason === 'login') normal() },
     /** how many AI apps are connected now */
     clients: (n: number) => { connected = n; arm() },
   }

@@ -156,7 +156,7 @@ describe('createSignals with a mic watcher', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('spawnMicWatch', () => {
+describe('spawnMicWatch', () => {
   it('hands on each line, and ends the helper when stopped (stdin closed)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'micwatch-'))
     const bin = join(dir, 'helper')

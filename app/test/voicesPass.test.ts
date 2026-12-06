@@ -7,7 +7,6 @@ import { createQueue } from '../src/main/notes/queue'
 import { hookVoices, VOICES_VERSION, VOICES_WAIT_MS, type TellApart } from '../src/main/voices'
 import { passedMeetings } from '../src/main/voices/passed'
 import { voiceModel } from '../src/main/voices/model'
-import { nativeDir, workerEnv } from '../src/main/voices/process'
 import type { DownloadDeps } from '../src/main/downloader'
 import bundled from '../../catalog/catalog.json'
 import licenses from '../../catalog/licenses.json'
@@ -376,20 +375,5 @@ describe("the credit the voice model's licence asks for, and the code that runs 
     expect(notices).toMatch(/sherpa-onnx/)
     expect(notices).toMatch(/ONNX Runtime/)
     expect(readFileSync(join(root, 'README.md'), 'utf8')).toMatch(/TitaNet Large \(NVIDIA, CC BY 4\.0\)/)
-  })
-})
-
-describe("where the worker finds sherpa-onnx's libraries", () => {
-  it('next to the addon, outside app.asar in a packaged app', () => {
-    const resolve = (id: string) => `/opt/Sufflor/resources/app.asar/node_modules/${id}`
-    expect(nativeDir('linux', 'x64', resolve)).toBe('/opt/Sufflor/resources/app.asar.unpacked/node_modules/sherpa-onnx-linux-x64')
-    expect(nativeDir('win32', 'x64', resolve)).toMatch(/sherpa-onnx-win-x64$/)
-    expect(nativeDir('linux', 'x64', () => { throw new Error('not installed') })).toBeUndefined()
-  })
-  it('Linux is told where they are; a Mac and Windows find them by themselves', () => {
-    expect(workerEnv({ LD_LIBRARY_PATH: '/usr/lib' }, 'linux', '/x/sherpa').LD_LIBRARY_PATH).toBe('/x/sherpa:/usr/lib')
-    expect(workerEnv({}, 'linux', '/x/sherpa').LD_LIBRARY_PATH).toBe('/x/sherpa')
-    const env = { PATH: '/bin' }
-    expect(workerEnv(env, 'darwin', '/x/sherpa')).toBe(env)
   })
 })

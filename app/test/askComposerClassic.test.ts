@@ -119,13 +119,13 @@ it.each([true, false])('keeps a blocked field focusable and preserves the draft 
   expect(unlocked).not.toMatch(/data-testid="chat(?:-page)?-send"[^>]*disabled=/)
 })
 
-it.each([['darwin', true, true], ['darwin', false, false], ['win32', true, false], ['linux', true, false]] as const)(
-  'uses the conversation wait while the first recording snapshot is pending (%s, wait %s)', (os, waitsForMeeting, locked) => {
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { os } })
+it.each([true, false])(
+  'uses the conversation wait while the first recording snapshot is pending (wait %s)', waitsForMeeting => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
     const initial: ConversationView = { id: 'call', title: '', chips: [], draft: '', draftChips: [], firstChips: null,
       turns: [], waitsForMeeting, waitsForModel: false }
     const ui = createElement(AskConversation, { id: initial.id, initial, panel: true, recording: true, onSelect() {}, onDeleted() {}, onSource() {} })
     const input = renderToStaticMarkup(ui).match(/<textarea[^>]*>/)![0]
-    expect(input.includes('aria-disabled="true"')).toBe(locked)
-    expect(input.includes('readOnly=""')).toBe(locked)
+    expect(input.includes('aria-disabled="true"')).toBe(waitsForMeeting)
+    expect(input.includes('readOnly=""')).toBe(waitsForMeeting)
   })

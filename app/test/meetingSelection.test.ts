@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { draggedMeetings, emptySelection, meetingSelection, meetingTargets, selectsMeeting } from '../src/renderer/src/meetingSelection'
-import { commandKey } from '../src/shared/platform'
 
 const visible = ['a', 'b', 'c', 'd']
 const first = meetingSelection(emptySelection, { type: 'select', id: 'b', visible })
@@ -47,8 +46,6 @@ describe('meeting selection', () => {
     const state = selectsMeeting(first.ids.length, false, false)
       ? meetingSelection(first, { type: 'toggle', id: 'c', visible }) : first
     expect(state.ids).toEqual(['b', 'c'])
-    expect(commandKey({ metaKey: true, ctrlKey: false }, 'darwin')).toBe(true)
-    for (const os of ['win32', 'linux']) expect(commandKey({ metaKey: false, ctrlKey: true }, os)).toBe(true)
   })
 
   it('menus and drags target the selection only when their row is selected', () => {

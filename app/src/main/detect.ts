@@ -41,50 +41,9 @@ const MAC_HELPERS: Record<string, string> = {
   'com.apple.WebKit.WebContent': 'com.apple.Safari',
   'com.apple.WebKit.GPU': 'com.apple.Safari',
 }
-const named = (name: string, ids: string[], browser?: boolean): CallApp[] => ids.map((id) => ({ id, name, ...(browser ? { browser } : {}) }))
-/**
- * yogurt-system names an app by its program on Windows (lowercase .exe; Edge WebView2 already resolved to the app that
- * owns it) and on Linux by its Flatpak or portal id, else its program. Google Meet is a browser call everywhere.
- */
-const APPS_BY_OS: Record<string, CallApp[]> = {
-  darwin: MAC_APPS,
-  win32: [
-    ...named('Zoom', ['zoom.exe']), ...named('Teams', ['ms-teams.exe', 'teams.exe']),
-    ...named('Webex', ['webex.exe', 'ciscocollabhost.exe', 'atmgr.exe', 'webexmta.exe']), ...named('Slack', ['slack.exe']),
-    ...named('Discord', ['discord.exe']), ...named('WhatsApp', ['whatsapp.exe', 'whatsapp.root.exe']),
-    ...named('Chrome', ['chrome.exe'], true), ...named('Edge', ['msedge.exe'], true), ...named('Firefox', ['firefox.exe'], true),
-    ...named('Brave', ['brave.exe'], true), ...named('Arc', ['arc.exe'], true), ...named('Opera', ['opera.exe'], true), ...named('Vivaldi', ['vivaldi.exe'], true),
-  ],
-  linux: [
-    ...named('Zoom', ['zoom', 'us.zoom.Zoom']), ...named('Teams', ['teams-for-linux', 'com.github.IsmaelMartinez.teams_for_linux']),
-    ...named('Slack', ['slack', 'com.slack.Slack']), ...named('Discord', ['Discord', 'discord', 'com.discordapp.Discord']), ...named('Webex', ['CiscoCollabHost', 'webex']),
-    ...named('Chrome', ['chrome', 'google-chrome', 'com.google.Chrome'], true), ...named('Chromium', ['chromium', 'chromium-browser', 'org.chromium.Chromium'], true),
-    ...named('Firefox', ['firefox', 'firefox-bin', 'org.mozilla.firefox'], true), ...named('Brave', ['brave', 'com.brave.Browser'], true),
-    ...named('Edge', ['msedge', 'com.microsoft.Edge'], true), ...named('Vivaldi', ['vivaldi-bin'], true), ...named('Opera', ['opera'], true),
-  ],
-}
-const HELPERS_BY_OS: Record<string, Record<string, string>> = {
-  darwin: MAC_HELPERS,
-  win32: { 'cpthost.exe': 'zoom.exe', 'zoomwebviewhost.exe': 'zoom.exe' },
-  linux: {},
-}
-/** Sufflor's own recorder holds the mic while it records; yogurt-system lists it like any app off a Mac */
-const OWN_BY_OS: Record<string, string[]> = { darwin: [], win32: ['yogurt-audio.exe', 'yogurt.exe'], linux: ['yogurt-audio', 'yogurt', 'Sufflor'] }
-let APPS = MAC_APPS
-let HELPERS = MAC_HELPERS
-let OWN: string[] = []
-/** The call apps of this computer (index.ts, once); a Mac's are the default */
-export function useCallApps(platform: string) {
-  APPS = APPS_BY_OS[platform] ?? MAC_APPS
-  HELPERS = HELPERS_BY_OS[platform] ?? MAC_HELPERS
-  OWN = OWN_BY_OS[platform] ?? []
-}
-/** Sufflor's own recorder (or Sufflor) on the mic: never a call */
-export const isOwnMicApp = (bundleId: string): boolean => OWN.includes(bundleId)
 const appOf = (bundleId: string) => {
-  if (OWN.includes(bundleId)) return undefined
-  const id = Object.entries(HELPERS).find(([helper]) => bundleId === helper || bundleId.startsWith(helper + '.'))?.[1] ?? bundleId
-  return APPS.find((a) => id === a.id || id.startsWith(a.id + '.'))
+  const id = Object.entries(MAC_HELPERS).find(([helper]) => bundleId === helper || bundleId.startsWith(helper + '.'))?.[1] ?? bundleId
+  return MAC_APPS.find((a) => id === a.id || id.startsWith(a.id + '.'))
 }
 /** Candidate owner to check with NSRunningApplication, never inferred from a process name. */
 export const callAppId = (bundleId: string): string | null => appOf(bundleId)?.id ?? null

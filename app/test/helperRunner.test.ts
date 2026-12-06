@@ -14,14 +14,13 @@ function fakeHelper() {
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
 
-// the stand-in helper is a shell script, which Windows can't start
-it.skipIf(process.platform === 'win32')('answers with the helper\'s JSON', async () => {
+it('answers with the helper\'s JSON', async () => {
   const r = createHelperRunner(fakeHelper)
   await expect(r.run(['status'])).resolves.toEqual({ ok: true })
   expect(r.running()).toEqual([])
 })
 
-it.skipIf(process.platform === 'win32')('quitting kills a helper still waiting, so none outlives Sufflor', async () => {
+it('quitting kills a helper still waiting, so none outlives Sufflor', async () => {
   const r = createHelperRunner(fakeHelper)
   const waiting = r.run(['wait'])
   await new Promise((res) => setTimeout(res, 200))

@@ -7,7 +7,6 @@ import { GranolaMethodPicker, quotaMessage, useGranolaImport } from '../componen
 import { Wordmark } from '../components/Logo'
 import { GranolaArt, ReadyArt, ScreenArt, WelcomeArt } from '../components/OnboardingArt'
 import { SettingsArt } from '../components/SettingsGuide'
-import { CalendarLinkForm } from '../components/CalendarLinkForm'
 import { SetupStatus, transcriptionPhase, transcriptionPercent } from '../components/SetupStatus'
 import { permissionCopy, screenCopy } from '../permissionCopy'
 import { usePermissionFlow } from '../permissionFlow'
@@ -36,9 +35,7 @@ export function Onboarding({ state, plan, onDone }: { state: SetupState; plan: O
   return (
     <div data-testid="onboarding" data-phase={state.phase} data-stage={stage} className="setup-screen">
       {stage === 'intro' ? <Welcome state={state} progress={progress} onDone={introDone} />
-        : stage === 'steps' && screen ? (screen.id === 'calendar' && window.yogurt.capabilities.calendarLink
-          ? <CalendarLinkScreen key={screen.id} state={state} progress={progress} onNext={next} />
-          : <PermissionScreen key={screen.id} screen={screen} state={state} progress={progress} onNext={next} />)
+        : stage === 'steps' && screen ? <PermissionScreen key={screen.id} screen={screen} state={state} progress={progress} onNext={next} />
           : stage === 'granola' ? <GranolaStep state={state} progress={progress} onNext={() => { void window.yogurt.granola.dismiss().finally(finish) }} />
           : <Ready state={state} />}
     </div>
@@ -182,29 +179,6 @@ function Welcome({ state, progress, onDone }: { state: SetupState; progress: Pro
     <Layout
       testId="intro-page" step="welcome" motionKey="welcome" art={<WelcomeArt />} title={c.title} text={c.text} progress={progress} state={state}
       actions={<button ref={primary} data-testid="intro-next" onClick={onDone} className="ob-button primary no-drag">{t('Get started')}</button>}
-    />
-  )
-}
-
-/**
- * Windows and Linux: the calendar screen asks for a calendar link instead of a permission, with the very form Settings
- * shows (CalendarLinkForm), so the steps for Google and Outlook are written once.
- */
-function CalendarLinkScreen({ state, progress, onNext }: { state: SetupState; progress: Progress; onNext(): void }) {
-  const [connected, setConnected] = useState<string | null>(null)
-  const sc = screenCopy('calendar')
-  const primary = useRef<HTMLButtonElement>(null)
-  useFocus(primary, [connected])
-  return (
-    <Layout
-      testId="onboarding-step" step="calendar" kind="calendar" motionKey={connected ? 'calendar-done' : 'calendar'}
-      art={<ScreenArt kind="calendar" />} progress={progress} state={state}
-      title={connected ? t('All set') : t('Connect your calendar')}
-      text={connected ? t('{name} is connected. You can change this any time in Settings.', { name: connected }) : sc.text}
-      actions={connected
-        ? <button ref={primary} data-testid="step-allow" onClick={onNext} className="ob-button primary no-drag">{t('Continue')}</button>
-        : <CalendarLinkForm variant="onboarding" onConnected={setConnected} onCancel={onNext}
-          extra={<button type="button" data-testid="step-later" onClick={onNext} className="ob-button quiet no-drag">{t('Not now')}</button>} />}
     />
   )
 }

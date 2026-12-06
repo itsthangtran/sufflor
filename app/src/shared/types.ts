@@ -15,7 +15,6 @@ import type { CalEvent, CalendarSource, CalendarStatus } from '../main/calendar'
 /** a connected calendar link, as the window sees it: never its address */
 export type CalendarLinkInfo = { id: string; name: string; host: string }
 import type { Access, PermissionKind, PermissionStatus } from '../main/permissions'
-import type { Capabilities } from './platform'
 export type { Access, PermissionKind, PermissionStatus }
 /** one first-run question: a permission, or open at login last */
 export type OnboardingStep = { kind: PermissionKind; status: Access }
@@ -35,7 +34,6 @@ export type MeetingCard = StoredMeetingCard & { paused?: true }
 /** What the window sees of the app: window.yogurt (the preload bridge, contextIsolation on) */
 export type YogurtApi = {
   reportRendererError(report: RendererError): void
-  platform: NodeJS.Platform
   /** the meeting agent (main/agent): shared settings, a meeting's folder, folder context, cards and live events */
   agent: {
     /** oldProjects: project files from before folders held the agent's context, which Sufflor no longer reads */
@@ -57,10 +55,6 @@ export type YogurtApi = {
     briefSave(meetingId: string, markdown: string): Promise<boolean>
     onEvent(cb: (e: AgentEvent) => void): () => void
   }
-  /** the computer the screens are for: the real one, or in fake mode the one YOGURT_FAKE_PLATFORM pretends to be (shortcut keys follow it) */
-  os: string
-  /** what this computer can do (shared/platform.ts): Windows and Linux hide the calendar and names from calls */
-  capabilities: Capabilities
   /** test mode: stand-ins for models, audio and calendars */
   fake: boolean
   /** whether to show iPhone pairing in Settings */
@@ -365,7 +359,6 @@ export type YogurtApi = {
     setName(name: string): Promise<void>
     setTheme(v: Theme): Promise<void>
     setOpenAtLogin(on: boolean): Promise<void>
-    setShowInMenuBar(on: boolean): Promise<void>
     setShowNextMeeting(on: boolean): Promise<void>
     setShowRecordingPill(on: boolean): Promise<void>
     setAppVisibility(choice: AppVisibility): Promise<void>
@@ -485,8 +478,6 @@ export type NoteView = {
   meetingId: string; mine: string; enhanced: string | null; edited: boolean; status: NoteStatus; draft: string
   /** a long meeting is read in parts before the notes are written: which one */
   part?: { part: number; of: number }
-  /** Windows and Linux: waiting while the notes model loads (it can take a while there) */
-  step?: 'loading'
   /** Show the notice for a changed attendee list until this membership is dismissed. */
   peopleChanged: boolean
   /** the notes were just written again (for new people): what they replaced, so an open editor with no edits since takes them */

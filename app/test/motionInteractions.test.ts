@@ -372,25 +372,20 @@ function watchRetryToast() {
 }
 
 it.each([
-  ['darwin', true, 'Appears while you record with Sufflor in the background.'],
-  ['darwin', false, 'Show Sufflor in the menu bar to hide the pill.'],
-  ['win32', true, null], ['linux', true, null],
-])('describes the pill switch on %s with menu bar visibility %s', async (os, showInMenuBar, description) => {
+  [true, 'Appears while you record with Sufflor in the background.'],
+  [false, 'Show Sufflor in the menu bar to hide the pill.'],
+])('describes the pill switch with menu bar visibility %s', async (showInMenuBar, description) => {
   const { Settings } = await import('../src/renderer/src/screens/Settings')
   const settings = { get: async () => ({ showInMenuBar, showRecordingPill: true }) }
-  vi.stubGlobal('window', { yogurt: { os, settings, capabilities: {} } })
+  vi.stubGlobal('window', { yogurt: { settings } })
   const draw = renderer(() => Settings({ revision: 17 }))
   draw()
   vi.mocked(useEffect).mock.calls.find(([, deps]) => deps?.includes(17))![0]()
   await Promise.resolve()
   const tree = draw()
-  if (description === null) {
-    expect(() => find(tree, 'recording-pill-toggle')).toThrow()
-  } else {
-    const toggle = find(tree, 'recording-pill-toggle')
-    expect(find(tree, toggle.props['aria-describedby']).props.children).toBe(description)
-    expect(toggle.props['aria-disabled']).toBe(!showInMenuBar)
-  }
+  const toggle = find(tree, 'recording-pill-toggle')
+  expect(find(tree, toggle.props['aria-describedby']).props.children).toBe(description)
+  expect(toggle.props['aria-disabled']).toBe(!showInMenuBar)
 })
 
 it('gives a library read failure a quiet message and keeps its working retry', async () => {
@@ -424,7 +419,7 @@ it('keeps a failed preference actionable when another preference saves', async (
   const close = vi.spyOn(toasts, 'close').mockImplementation(() => {})
   const reminder = vi.fn().mockRejectedValueOnce(new Error('read only')).mockResolvedValue(undefined)
   const settings = { get: async () => ({ myName: 'Meeting host', recordingReminder: true, theme: 'system' }), setRecordingReminder: reminder, setTheme: vi.fn().mockResolvedValue(undefined) }
-  vi.stubGlobal('window', { yogurt: { settings, capabilities: {} } })
+  vi.stubGlobal('window', { yogurt: { settings } })
   try {
     let focus = 'notifications'
     const draw = renderer(() => Settings({ revision: 17, focus }))
@@ -451,7 +446,7 @@ it.each([false, true])('retries the last requested AI access setting (reopen Set
   let reject!: (reason: Error) => void
   const set = vi.fn(async (enabled: boolean) => (saved = { ...saved, enabled }))
     .mockImplementationOnce(() => new Promise((_, no) => { reject = no }))
-  vi.stubGlobal('window', { yogurt: { capabilities: {}, mcp: { status: async () => saved, onClients: () => () => {}, set } } })
+  vi.stubGlobal('window', { yogurt: { mcp: { status: async () => saved, onClients: () => () => {}, set } } })
   const panel = find(renderer(() => Settings({ focus: 'connections' }))(), 'AiApps')
   const mount = async () => {
     const render = renderer(() => (panel.type as Function)(panel.props))
@@ -492,7 +487,7 @@ it('offers letting AI apps make changes only once they can read, off until turne
   const { Settings } = await import('../src/renderer/src/screens/Settings')
   let saved = { enabled: false, changes: false, command: 'test', clients: [] as string[] }
   const setChanges = vi.fn(async (changes: boolean) => (saved = { ...saved, changes }))
-  vi.stubGlobal('window', { yogurt: { capabilities: {}, mcp: { status: async () => saved, onClients: () => () => {}, set: vi.fn(), setChanges } } })
+  vi.stubGlobal('window', { yogurt: { mcp: { status: async () => saved, onClients: () => () => {}, set: vi.fn(), setChanges } } })
   const panel = find(renderer(() => Settings({ focus: 'connections' }))(), 'AiApps')
   const mount = async () => {
     const render = renderer(() => (panel.type as Function)(panel.props))
@@ -517,7 +512,7 @@ it.each([false, true])('opens a pending command-search question as a draft when 
   vi.stubGlobal('HTMLButtonElement', class {})
   const draft = vi.fn().mockResolvedValue(undefined), onNavigate = vi.fn()
   const conversations = { current: async () => 'draft-id', ask: async () => ({ waitsForMeeting: true }), draft }
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: false }, conversations } })
+  vi.stubGlobal('window', { yogurt: { conversations } })
   const render = renderer(() => Search({ onOpen() {}, onNavigate, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false, onToggleSidebar() {} }))
   find(render(), 'search-input').props.onChange({ target: { value: 'What did we decide?' } })
   find(render(), 'search').props.onKeyDown({ key: 'Enter', metaKey, nativeEvent: {}, preventDefault() {} })
@@ -532,7 +527,7 @@ it.each([
   vi.useFakeTimers()
   vi.stubGlobal('document', { activeElement: null })
   vi.stubGlobal('HTMLButtonElement', class {})
-  vi.stubGlobal('window', { yogurt: { capabilities: {}, search: { query: async () => [] } } })
+  vi.stubGlobal('window', { yogurt: { search: { query: async () => [] } } })
   const onNavigate = vi.fn()
   const draw = renderer(() => Search({ inSettings: true, onOpen() {}, onNavigate, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false }))
   find(draw(), 'search-input').props.onChange({ target: { value: name } })
@@ -549,7 +544,7 @@ it.each([
 it.each(['', 'notifications', 'settings'])('keeps Settings section destinations out of workspace search for %j', async q => {
   vi.useFakeTimers()
   vi.stubGlobal('document', { activeElement: null })
-  vi.stubGlobal('window', { yogurt: { capabilities: {}, search: { query: async () => [] } } })
+  vi.stubGlobal('window', { yogurt: { search: { query: async () => [] } } })
   const draw = renderer(() => Search({ onOpen() {}, onNavigate() {}, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false }))
   find(draw(), 'search-input').props.onChange({ target: { value: q } })
   draw()
@@ -563,15 +558,14 @@ it.each(['', 'notifications', 'settings'])('keeps Settings section destinations 
 })
 
 it.each([
-  [true, 'December 12', new Date(2026, 11, 12), 2025],
-  [false, 'December 12', new Date(2026, 11, 12), 2025],
-  [false, 'November 11, 2025', new Date(2025, 10, 11), 2025],
-] as const)('opens the requested day with or without Agenda (calendar %s, query %s)', async (calendar, query, target, filterYear) => {
+  ['December 12', new Date(2026, 11, 12), 2025],
+  ['November 11, 2025', new Date(2025, 10, 11), 2025],
+] as const)('opens the requested Agenda day (query %s)', async (query, target, filterYear) => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 10, 14, 12))
   vi.stubGlobal('document', { activeElement: null })
   vi.stubGlobal('HTMLButtonElement', class {})
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar }, search: { query: vi.fn().mockResolvedValue([]) } } })
+  vi.stubGlobal('window', { yogurt: { search: { query: vi.fn().mockResolvedValue([]) } } })
   const onNavigate = vi.fn()
   const render = renderer(() => Search({ onOpen() {}, onNavigate, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false, onToggleSidebar() {} }))
   find(render(), 'search-input').props.onChange({ target: { value: query } })
@@ -662,7 +656,7 @@ it.each(['dark', 'mode'])('executes the ranked result when Enter beats a slow se
   const meeting = { meetingId: 'm1', title: 'Dark mode planning', startedAt: 1, parts: [], attendees: [], preview: '', confident: true }
   const query = vi.fn(async () => { await new Promise(resolve => setTimeout(resolve, 300)); return [meeting] })
   const setTheme = vi.fn().mockResolvedValue(undefined), onOpen = vi.fn()
-  vi.stubGlobal('window', { yogurt: { capabilities: {}, settings: { get: async () => ({ theme: 'light' }), setTheme }, search: { query } } })
+  vi.stubGlobal('window', { yogurt: { settings: { get: async () => ({ theme: 'light' }), setTheme }, search: { query } } })
   const render = renderer(() => Search({ onOpen, onNavigate() {}, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false, onToggleSidebar() {} }))
   render()
   vi.mocked(useEffect).mock.calls[1][0]()
@@ -690,7 +684,7 @@ it.each(['dark', 'mode'])('executes the ranked result when Enter beats a slow se
 it('offers another read when a palette query fails', async () => {
   vi.stubGlobal('document', { activeElement: null })
   const query = vi.fn().mockRejectedValueOnce(new Error('read failed')).mockResolvedValue([])
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: true }, search: { query } } })
+  vi.stubGlobal('window', { yogurt: { search: { query } } })
   const render = renderer(() => Search({ onOpen() {}, onNavigate() {}, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false, onToggleSidebar() {} }))
   render()
   vi.mocked(useEffect).mock.calls.find(([, deps]) => deps?.length === 6)![0]()
@@ -704,7 +698,7 @@ it('keeps initial search results still, ignores stationary hover, and scrolls on
   const meetings = ['m1', 'm2', 'm3'].map(meetingId => ({ meetingId, title: 'Recent meeting', startedAt: 1000, parts: [], attendees: [], preview: meetingId + ' notes' }))
   vi.stubGlobal('document', { activeElement: null })
   vi.stubGlobal('HTMLButtonElement', class {})
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: true }, search: { query: vi.fn().mockResolvedValue(meetings) } } })
+  vi.stubGlobal('window', { yogurt: { search: { query: vi.fn().mockResolvedValue(meetings) } } })
   const render = renderer(() => Search({ onOpen() {}, onNavigate() {}, onSettingsChange() {}, onShortcuts() {}, onClose() {}, sidebarCollapsed: false, onToggleSidebar() {} }))
   const scrollIntoView = vi.fn()
   const scroll = () => { vi.mocked(useEffect).mock.lastCall![0]() }
@@ -746,7 +740,6 @@ it('keeps row glyphs stable across keyboard selection', async () => {
   vi.stubGlobal('document', { activeElement: null })
   vi.stubGlobal('HTMLButtonElement', class {})
   vi.stubGlobal('window', { yogurt: {
-    capabilities: { calendar: true },
     settings: { get: async () => ({ theme: 'light' }) },
     meetings: { onChange: () => () => {} },
     search: {
@@ -796,11 +789,11 @@ it('keeps row glyphs stable across keyboard selection', async () => {
 it.each(['/chat', '/chat/saved'])('focuses Ask without a conversation lookup or navigation on %s', async route => {
   const current = vi.fn().mockResolvedValue('other'), go = vi.fn(), focus = vi.fn()
   const keydown = vi.fn(), onAsk = vi.fn(), takeAsk = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-  vi.stubGlobal('window', { addEventListener: keydown, yogurt: { os: 'win32', conversations: { current }, nav: { onAsk, takeAsk } } })
+  vi.stubGlobal('window', { addEventListener: keydown, yogurt: { conversations: { current }, nav: { onAsk, takeAsk } } })
   vi.stubGlobal('document', { querySelectorAll: () => [], getElementById: (id: string) => id === 'library-question' ? { focus } : null })
   renderer(() => Workspace({ route, go, search() {}, shortcuts() {}, dismissDialogs() {}, collapsed: false, sidebarMotion: false, toggleSidebar() {}, children: null }))()
   vi.mocked(useEffect).mock.lastCall![0]()
-  keydown.mock.calls[0][1]({ code: 'KeyJ', ctrlKey: true, preventDefault() {} })
+  keydown.mock.calls[0][1]({ code: 'KeyJ', metaKey: true, preventDefault() {} })
   onAsk.mock.calls[0][0]()
   await Promise.resolve()
   expect(focus.mock.calls).toEqual([[{ preventScroll: true }], [{ preventScroll: true }]])
@@ -808,10 +801,10 @@ it.each(['/chat', '/chat/saved'])('focuses Ask without a conversation lookup or 
   expect(go).not.toHaveBeenCalled()
 })
 
-it.each(['darwin', 'win32'])('toggles the meeting panel once per shortcut press on %s', os => {
+it('toggles the meeting panel once per shortcut press', () => {
   const listeners = new Map<string, (e: any) => void>()
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), addEventListener: (name: string, fn: (e: any) => void) => listeners.set(name, fn), removeEventListener() {},
-    yogurt: { os, nav: { onAsk: () => () => {}, takeAsk: vi.fn().mockResolvedValue(false) } } })
+    yogurt: { nav: { onAsk: () => () => {}, takeAsk: vi.fn().mockResolvedValue(false) } } })
   const renderAsk = renderer(() => Ask({ id: 'm1', recording: false, anchor: null, onSource() {} }))
   let tree = renderAsk()
   const click = vi.fn(() => { find(tree, 'chat-open').props.onClick(); tree = renderAsk() })
@@ -824,7 +817,7 @@ it.each(['darwin', 'win32'])('toggles the meeting panel once per shortcut press 
   const renderWorkspace = renderer(() => Workspace({ route: '/note/m1', go() {}, search() {}, shortcuts() {}, dismissDialogs, collapsed: false, sidebarMotion: false, toggleSidebar() {}, children: null }))
   renderWorkspace()
   vi.mocked(useEffect).mock.lastCall![0]()
-  const press = (extra = {}) => listeners.get('keydown')!({ code: 'KeyJ', metaKey: os === 'darwin', ctrlKey: os !== 'darwin', preventDefault() {}, ...extra })
+  const press = (extra = {}) => listeners.get('keydown')!({ code: 'KeyJ', metaKey: true, preventDefault() {}, ...extra })
   expect(find(tree, 'chat-open').props['aria-expanded']).toBe(false)
   press()
   expect(find(tree, 'chat-open').props['aria-expanded']).toBe(true)
@@ -1462,7 +1455,7 @@ it.each([false, true])('keeps Copy on the current answer without revealing older
 it('hands the same shell from the Mac launch to a read error, checking and the ready workspace', async () => {
   vi.useFakeTimers()
   let checking!: (s: { phase: string }) => void
-  vi.stubGlobal('window', { innerWidth: 1100, yogurt: { platform: 'darwin',
+  vi.stubGlobal('window', { innerWidth: 1100, yogurt: {
     setup: { state: vi.fn().mockRejectedValue(new Error('read')), onState: (update: typeof checking) => { checking = update; return () => {} } },
     onboarding: { plan: async () => ({ steps: [], intro: false }) },
   } })
@@ -1528,7 +1521,7 @@ it.each([false, true])('Back from a Settings detail restores the note and its si
 it('indexes the Markdown folder setting in Storage & backup in every language', async () => {
   const { Settings } = await import('../src/renderer/src/screens/Settings')
   const { LOCALES, setLanguage, t } = await import('../src/shared/i18n')
-  vi.stubGlobal('window', { yogurt: { capabilities: {} } })
+  vi.stubGlobal('window', { yogurt: {} })
   try {
     for (const { id } of LOCALES) {
       setLanguage(id)
@@ -1549,7 +1542,7 @@ it('indexes the Markdown folder setting in Storage & backup in every language', 
 it('indexes transcription timing in Recording & notes in every language', async () => {
   const { Settings } = await import('../src/renderer/src/screens/Settings')
   const { LOCALES, setLanguage, t } = await import('../src/shared/i18n')
-  vi.stubGlobal('window', { yogurt: { capabilities: {} } })
+  vi.stubGlobal('window', { yogurt: {} })
   try {
     for (const { id } of LOCALES) {
       setLanguage(id)
@@ -1599,7 +1592,7 @@ it('keeps Settings open when Escape dismisses a native select, then allows Back 
 
 it('associates both timing selects with their exact visible names before and after clearing Settings search', async () => {
   const { Settings } = await import('../src/renderer/src/screens/Settings')
-  vi.stubGlobal('window', { yogurt: { capabilities: {} } })
+  vi.stubGlobal('window', { yogurt: {} })
   let indexing = true
   const draw = renderer(() => Settings({ focus: 'recording', indexing }))
   for (const searching of [true, false]) {

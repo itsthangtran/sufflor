@@ -56,7 +56,7 @@ export async function feedRecording(p: {
 
 /** The recorder's own decoder (decode FILE): 16 kHz mono float32 on its stdout */
 export async function* helperDecode(binary: string, file: string): AsyncGenerator<Float32Array> {
-  const child = spawn(binary, ['decode', file], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  const child = spawn(binary, ['decode', file], { stdio: ['ignore', 'pipe', 'pipe'] })
   let err = ''
   child.stderr.on('data', (d: Buffer) => { err = (err + d.toString()).slice(-500) })
   const closed = new Promise<number | null>((r) => child.on('close', (code) => r(code)))

@@ -6,7 +6,7 @@ import { NOTICE_OPEN_MS, WidgetModel } from './widgetModel'
 import { onRecordingEvent, recordingFinished } from './capture'
 import { onMeetingChange, onMeetingStart, onMeetingStop, stopSavePending } from './meeting'
 import { micIsOff, type WidgetView } from '../shared/types'
-import { floatingType, floatOverFullScreen } from './float'
+import { floatOverFullScreen } from './float'
 import { isFake } from './paths'
 import { t, onLanguage } from '../shared/i18n'
 import { widgetLayout, widgetDragLayout, widgetRestLayout, widgetSizedPill, widgetContains, type WidgetSurface, type WidgetLayout } from '../shared/widgetMorph'
@@ -27,7 +27,7 @@ function fit(bounds: Electron.Rectangle): Electron.Rectangle {
   }
 }
 
-function createWindow(os = 'darwin'): BrowserWindow {
+function createWindow(): BrowserWindow {
   // the display the person is working on (the mouse is there), not always the main one
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const bounds = fit({ width: lastWidth, height: FIRST_H, ...(lastPosition ?? { x: workArea.x + workArea.width - FIRST_W - 12, y: Math.round(workArea.y + workArea.height * 0.38) }) })
@@ -35,7 +35,7 @@ function createWindow(os = 'darwin'): BrowserWindow {
   const w = new BrowserWindow({
     ...widgetLayout(bounds, screen.getDisplayMatching(bounds).workArea).bounds,
     // One open-sized window avoids native resizing during the morph; transparent space passes clicks through.
-    type: floatingType(os, 'panel', false),
+    type: 'panel',
     // CSS owns the outline; macOS corner clipping cuts through its border.
     frame: false, transparent: true, roundedCorners: false, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, focusable: false, acceptFirstMouse: true, show: false,
@@ -64,22 +64,11 @@ const broadcast = (channel: string, v: unknown) => { for (const w of BrowserWind
  * The recording-only pill grows into its transcript and warning. Finished
  * meetings use a native notification; paused meetings keep no floating surface.
  */
-export function createWidget(d: { open(meetingId: string): void; stop(meetingId: string): void; foreground(): boolean; showRecordingPill?(): boolean; os?: string
-  /** the computer the windows are made for (a Mac's panel, a tool window elsewhere) */
-  windowOs?: string
-  /** the computer Sufflor really runs on (tests pass one) */
-  platform?: NodeJS.Platform }) {
-  const model = new WidgetModel(d.os)
+export function createWidget(d: { open(meetingId: string): void; stop(meetingId: string): void; foreground(): boolean; showRecordingPill?(): boolean }) {
+  const model = new WidgetModel()
   let speech = silentSpeech
   const floors = { me: [] as number[], them: [] as number[] }
   let win: BrowserWindow | undefined
-  /**
-   * Linux (X11): Electron crashes when a window is destroyed while the X server still answers about its size, as
-   * after stopping a recording a moment after it started. There a stopped pill is only hidden, and destroyed once
-   * the next recording has its own window, long after its last resize.
-   */
-  const retires = (d.platform ?? process.platform) === 'linux'
-  let retired: BrowserWindow | undefined
   let pill = { x: 0, y: 0, width: FIRST_W, height: FIRST_H }
   let layout: WidgetLayout | null = null
   let dragFrame: { layout: WidgetLayout; pill: typeof pill; surface: WidgetSurface } | null = null
@@ -153,20 +142,17 @@ export function createWidget(d: { open(meetingId: string): void; stop(meetingId:
     win = undefined
     if (!w || w.isDestroyed()) return
     w.hide()
-    if (retires) { w.webContents.setBackgroundThrottling(true); retired = w }
-    else closeAfterLoad(w)
+    closeAfterLoad(w)
   }
   const open = () => {
     if (win && !win.isDestroyed()) return
     screen.on('display-added', displayChanged)
     screen.on('display-removed', displayChanged)
     screen.on('display-metrics-changed', displayChanged)
-    const w = win = createWindow(d.windowOs); sized = false; ignoring = true; sentPointer = null
+    const w = win = createWindow(); sized = false; ignoring = true; sentPointer = null
     pill = { ...lastPosition!, width: lastWidth, height: FIRST_H }
     layout = widgetLayout(pill, screen.getDisplayMatching(pill).workArea)
     w.on('closed', () => { if (win === w) { clearTimeout(pointerTimer); win = undefined } })
-    if (retired) closeAfterLoad(retired)
-    retired = undefined
   }
 
   onMeetingStart((m) => {

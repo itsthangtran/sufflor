@@ -1,7 +1,6 @@
 import { changeMeetingRows } from '../meetingRowMotion'
 import { useState } from 'react'
 import { t } from '../../../shared/i18n'
-import { osWords } from '../keys'
 import { Modal, ModalClose } from './Modal'
 import { InlineError } from './InlineError'
 
@@ -22,7 +21,7 @@ export function DeleteNote({ id, title, onDone }: { id: string; title: string; o
   }
   return (
     <Modal testId="delete-confirm" role="alertdialog" title={t('Delete “{title}” forever?', { title })}
-      description={osWords({ mac: t('Its notes, transcript and recording are removed from this Mac for good.'), other: t('Its notes, transcript and recording are removed from this computer for good.') })}
+      description={t('Its notes, transcript and recording are removed from this Mac for good.')}
       onCancel={cancel} busy={busy}>
         {failed && <InlineError testId="delete-failed" className="inline-error-in-dialog"><span>{failed === 'recording' ? t('Stop the recording first, then try again.')
           : failed === 'save-pending' ? t('Open this note and finish saving before deleting it.')

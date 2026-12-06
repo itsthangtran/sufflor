@@ -7,16 +7,12 @@ import { finishSetupReason, permissionCopy } from '../permissionCopy'
 import { TurnOn } from './TurnOn'
 import { t } from '../../../shared/i18n'
 import { missing } from '../../../shared/onboarding'
-import { supportedKinds } from '../../../shared/platform'
 import { toasts } from './TrashToast'
 
 /**
  * The sidebar's "Finish setup": what was put off in the first run, the ones recording needs first, each with its own
  * Turn on. Put away, it stays away until something else goes missing. Rechecked whenever Sufflor comes forward.
  */
-/** the permissions this computer has (no calendar or names from calls on Windows and Linux) */
-const kinds = () => supportedKinds(window.yogurt.capabilities)
-
 export function FinishSetup({ onOpenChange }: { onOpenChange?: (open: boolean) => void } = {}) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -31,7 +27,7 @@ export function FinishSetup({ onOpenChange }: { onOpenChange?: (open: boolean) =
     if (hiding.current) return
     const revision = readRevision.current
     const read = panel.current?.open
-      ? window.yogurt.permissions.status().then(status => missing(status, kinds()))
+      ? window.yogurt.permissions.status().then(missing)
       : window.yogurt.onboarding.nudge()
     void read.then(next => {
       if (revision !== readRevision.current) return
@@ -72,7 +68,7 @@ export function FinishSetup({ onOpenChange }: { onOpenChange?: (open: boolean) =
       if (hiding.current) return
       const revision = readRevision.current
       void window.yogurt.permissions.status().then((s) => {
-        if (revision === readRevision.current) { setItems(missing(s, kinds())); setOpen(true) }
+        if (revision === readRevision.current) { setItems(missing(s)); setOpen(true) }
       }, () => {})
     }
     window.addEventListener('yogurt:finish-setup', show)

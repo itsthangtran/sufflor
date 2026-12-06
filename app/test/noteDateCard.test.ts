@@ -25,8 +25,8 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 10, 13)) 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); setLanguage('en') })
 const at = +new Date(2026, 10, 10, 12, 24)
 const meeting = { id: 'note', title: 'Planning', startedAt: at, durationMs: 420_000, eventId: null, attendees: [], state: 'done' } as unknown as Meeting
-function render(status?: CalendarStatus, { picking = false, linked = false, calendar = true, day = at, linking = false, loading = false, compact = false, keyboard = false, snapshot = {} as Partial<Meeting>, event = null as CalEvent | null, events = [] as CalEvent[], colors = {} as Record<string, string> } = {}) {
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar } }, matchMedia: () => ({ matches: false }) })
+function render(status?: CalendarStatus, { picking = false, linked = false, day = at, linking = false, loading = false, compact = false, keyboard = false, snapshot = {} as Partial<Meeting>, event = null as CalEvent | null, events = [] as CalEvent[], colors = {} as Record<string, string> } = {}) {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
   state.index = 0; state.keyboard = keyboard; state.focusEffect = undefined
   const result = status ? { status, events: event ? [event, ...events.filter(e => e.id !== event.id)] : events } : undefined
   state.details = linked && result ? { result, colors } : undefined
@@ -112,17 +112,9 @@ it('shows a choice on a one-event day and only the event details once linked', (
   expect(linked).not.toContain('No event linked')
 })
 
-it('shows loading without a premature connect action and omits controls on unsupported computers', () => {
+it('shows loading without a premature connect action', () => {
   expect(render()).not.toContain('Looking at your calendar…')
   expect(render()).not.toContain('Connect calendar')
-  for (const html of [render('unsupported'), render(undefined, { calendar: false })]) {
-    expect(html).toContain('7 min')
-    expect(html).not.toContain('Connect calendar')
-    expect(html).not.toContain('note-date-days')
-    expect(html).not.toContain('note-date-previous')
-    expect(html).not.toContain('note-date-next')
-    expect(html).not.toContain('Looking at your calendar…')
-  }
 })
 it('uses existing short translations for every recovery and empty state in all 32 locales', () => {
   expect(LOCALES).toHaveLength(32)

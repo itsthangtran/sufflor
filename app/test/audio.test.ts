@@ -85,28 +85,6 @@ describe('the yogurt-audio protocol', () => {
   })
 })
 
-describe('recordings from either kind of computer', () => {
-  it('a Mac records m4a, Windows and Linux record Ogg Opus; each plays the other\'s too, its own first', () => {
-    expect(audioExts('darwin', false)).toEqual(['m4a', 'ogg', 'wav'])
-    expect(audioExts('win32', false)).toEqual(['ogg', 'm4a', 'wav'])
-    expect(audioExts('linux', false)).toEqual(['ogg', 'm4a', 'wav'])
-    expect(audioExts('darwin', true)).toEqual(['wav'])
-  })
-  it('serves an Ogg recording as audio/ogg, and a Mac backup\'s m4a beside it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'yogurt-audio-'))
-    mkdirSync(join(root, ID))
-    writeFileSync(join(root, ID, 'me.ogg'), 'OggS-me')
-    writeFileSync(join(root, ID, 'them.m4a'), 'mac-them')
-    const handle = createAudioHandler({ dirOf: (id) => join(root, id), known: () => true, ready: async () => {}, exts: audioExts('win32', false) })
-    const me = await get(handle, `yogurt-audio://${ID}/me`)
-    expect([me.status, me.headers.get('content-type'), await me.text()]).toEqual([200, 'audio/ogg', 'OggS-me'])
-    const them = await get(handle, `yogurt-audio://${ID}/them`)
-    expect([them.status, them.headers.get('content-type'), await them.text()]).toEqual([200, 'audio/mp4', 'mac-them'])
-    expect(trackFile(join(root, ID), 'me', ['ogg', 'm4a'])).toBe(join(root, ID, 'me.ogg'))
-    expect(trackFile(join(root, ID), 'me', ['m4a'])).toBeNull()
-  })
-})
-
 describe('a meeting restored from another computer', () => {
   it('a Mac plays a Windows or Linux meeting (Ogg Opus), and still prefers its own m4a', async () => {
     const root = mkdtempSync(join(tmpdir(), 'yogurt-audio-'))
@@ -114,7 +92,7 @@ describe('a meeting restored from another computer', () => {
     writeFileSync(join(root, ID, 'me.ogg'), 'OggS-pc')
     writeFileSync(join(root, ID, 'them.ogg'), 'OggS-pc-them')
     writeFileSync(join(root, ID, 'them.m4a'), 'mac-them')
-    const handle = createAudioHandler({ dirOf: (id) => join(root, id), known: () => true, ready: async () => {}, exts: audioExts('darwin', false) })
+    const handle = createAudioHandler({ dirOf: (id) => join(root, id), known: () => true, ready: async () => {}, exts: audioExts(false) })
     const me = await get(handle, `yogurt-audio://${ID}/me`)
     expect([me.status, me.headers.get('content-type'), await me.text()]).toEqual([200, 'audio/ogg', 'OggS-pc'])
     const them = await get(handle, `yogurt-audio://${ID}/them`)

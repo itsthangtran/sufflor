@@ -16,9 +16,8 @@ export function waitForFakeAudioMetadata(): Promise<void> | undefined {
 }
 
 /** Fake mode: the same Mac every time, so tests don't depend on the one they run on */
-/** a fake Mac; with YOGURT_FAKE_PLATFORM the same machine says it runs Windows or Linux (so their speed check runs) */
-export const fakeHardware = async (platform = 'darwin'): Promise<Hardware> => ({
-  os: platform as Hardware['os'], arch: 'arm64', cpuModel: 'Apple M2 Max', totalRamGB: 34.4, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M2 Max', vramGB: 0 },
+export const fakeHardware = async (): Promise<Hardware> => ({
+  os: 'darwin', arch: 'arm64', cpuModel: 'Apple M2 Max', totalRamGB: 34.4, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M2 Max', vramGB: 0 },
 })
 
 /** Fake mode: files appear after four quick progress steps (a notes model takes notesMs longer); the hash always matches */
@@ -152,7 +151,6 @@ export const fakeNow = () => Date.now() + skew
  *   calendarEvents(list | null)   the calendar has these events (null: the usual two)
  *   calendarStatus(s)             Calendar access is now s (granted, denied, notDetermined, error)
  *   tray() / trayClick(id)        the menu bar menu's labels; click one (open, new, stop, quit)
- *   trayAccelerators()            the menu's shortcuts by label (Ctrl off a Mac)
  *   permissions()                 what permissions.status() says now
  *   accessibility(on)             the person changes Accessibility access in System Settings
  *   permission([kind, access])    the person changes any of them in System Settings (mic, systemAudio, notifications, accessibility, calendar)
@@ -161,7 +159,7 @@ export const fakeNow = () => Date.now() + skew
  *   chatMeetings()                two finished meetings with transcripts and notes, indexed for chat across meetings (their ids)
  *   prompts()                     what whisper and the notes model were given so far
  */
-export function installFakeHooks(h: { silence(ms: number | null): Promise<void>; signals(r: Reading): Promise<void>; advance(ms: number): Promise<void>; widget(): unknown; main(): unknown; go(route: string): void; crashCapture(): void; warn(code: string): void; bigMeeting(n: number): string; manyMeetings(o: number | { n: number; clean?: boolean }): void; calendarChanged(): void; tray(): string[]; trayClick(id: string): void; trayAccelerators(): Record<string, string | undefined>; permissions(): Promise<unknown>; notice(): unknown; noticeClick(): void; chatMeetings(): Promise<string[]> }) {
+export function installFakeHooks(h: { silence(ms: number | null): Promise<void>; signals(r: Reading): Promise<void>; advance(ms: number): Promise<void>; widget(): unknown; main(): unknown; go(route: string): void; crashCapture(): void; warn(code: string): void; bigMeeting(n: number): string; manyMeetings(o: number | { n: number; clean?: boolean }): void; calendarChanged(): void; tray(): string[]; trayClick(id: string): void; permissions(): Promise<unknown>; notice(): unknown; noticeClick(): void; chatMeetings(): Promise<string[]> }) {
   // kept: hooks other modules added before these
   ;(globalThis as Record<string, unknown>).__fake__ = {
     ...((globalThis as Record<string, unknown>).__fake__ as object | undefined),
@@ -178,7 +176,6 @@ export function installFakeHooks(h: { silence(ms: number | null): Promise<void>;
     manyMeetings: h.manyMeetings,
     tray: h.tray,
     trayClick: h.trayClick,
-    trayAccelerators: h.trayAccelerators,
     permissions: h.permissions,
     accessibility: (on: boolean) => { fakeAccess.accessibility = on ? 'granted' : 'denied' },
     permission: ([kind, access]: [string, FakeAccess]) => {

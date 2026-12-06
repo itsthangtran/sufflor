@@ -2,7 +2,6 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { language, t } from '../../../shared/i18n'
 import { settingsRoute, settingsSections, type SettingsSection } from '../../../shared/routes'
-import { command, keys, onMac } from '../keys'
 import { sectionFor, sections } from '../settingsSections'
 import { ArrowLeft, Search, X } from './Icons'
 
@@ -69,7 +68,7 @@ export function SettingsSidebar({ focus, go, back, onFilter }: {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || document.querySelector(overlay)) return
       if (e.key === 'Escape' && query) { e.preventDefault(); clear() }
-      else if (command(e) && e.code === 'KeyF' && !e.shiftKey && !e.altKey && !(onMac() && e.ctrlKey)) {
+      else if (e.metaKey && e.code === 'KeyF' && !e.shiftKey && !e.altKey && !e.ctrlKey) {
         e.preventDefault(); input.current?.focus(); input.current?.select()
       }
     }
@@ -87,7 +86,7 @@ export function SettingsSidebar({ focus, go, back, onFilter }: {
     <button className="workspace-nav settings-back" data-testid="settings-back" onClick={back}><ArrowLeft size={16} className="rtl:-scale-x-100" aria-hidden="true" />{t('Back to app')}</button>
     <div className="workspace-search settings-filter">
       <Search size={15} aria-hidden="true" />
-      <input ref={input} type="text" data-testid="settings-filter" aria-label={t('Search settings')} aria-controls="settings-nav-results" aria-keyshortcuts={onMac() ? 'Meta+F' : 'Control+F'} placeholder={t('Search…')} title={keys('⌘F')}
+      <input ref={input} type="text" data-testid="settings-filter" aria-label={t('Search settings')} aria-controls="settings-nav-results" aria-keyshortcuts="Meta+F" placeholder={t('Search…')} title="⌘F"
         autoComplete="off" spellCheck={false} value={query} onChange={e => { setQuery(e.target.value); onFilter(!!e.target.value.trim()) }}
         onKeyDown={e => {
           if (e.key !== 'Enter' || e.nativeEvent.isComposing || !groups.length || !searching) return

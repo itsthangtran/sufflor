@@ -10,7 +10,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, MeetingFile, AskBubble, Search, SidebarToggle } from './Icons'
 import type { MeetingView, Folder, WidgetView } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
-import { command, keys, onMac } from '../keys'
 import { RecordingReturn } from './RecordingReturn'
 import { FoldersNav } from './FoldersNav'
 import { Announcements } from './Announcements'
@@ -65,7 +64,7 @@ export function Workspace({ route, meeting, folders, go, back, forward, search, 
       })
     }
     const key = (e: KeyboardEvent) => {
-      if (!command(e) || (onMac() && e.ctrlKey) || e.altKey || e.shiftKey || e.code !== 'KeyJ' || e.defaultPrevented) return
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.code !== 'KeyJ' || e.defaultPrevented) return
       e.preventDefault()
       if (!e.repeat && !e.isComposing) ask()
     }
@@ -94,11 +93,11 @@ export function Workspace({ route, meeting, folders, go, back, forward, search, 
         <Tooltip.Trigger ref={peek.toggle} {...peek.buttonHandlers} className="ghost-btn workspace-icon workspace-sidebar-toggle no-drag" data-testid={collapsed ? 'sidebar-expand' : 'sidebar-collapse'}
           onClick={e => { peek.cancel(); toggleSidebar(e.detail > 0) }}
           onKeyDown={e => { if (collapsed && e.key === 'ArrowDown') { e.preventDefault(); peek.keyboard() } }}
-          aria-expanded={sidebarVisible} aria-controls="workspace-sidebar" aria-keyshortcuts={onMac() ? 'Control+Meta+S' : 'Control+Shift+S'}
+          aria-expanded={sidebarVisible} aria-controls="workspace-sidebar" aria-keyshortcuts="Control+Meta+S"
           aria-label={sidebarLabel} delay={1000}>
           <SidebarToggle className="flex-none sidebar-toggle-glyph rtl:-scale-x-100" size={16} aria-hidden="true" />
         </Tooltip.Trigger>
-        <ActionTooltipPopup label={`${sidebarLabel} (${keys('⌃⌘S')})`} />
+        <ActionTooltipPopup label={`${sidebarLabel} (⌃⌘S)`} />
       </Tooltip.Root>}
     </div>
     <Sidebar.Gap className="workspace-sidebar-gap" transition={sidebarTransition} />
@@ -107,7 +106,7 @@ export function Workspace({ route, meeting, folders, go, back, forward, search, 
       <div className="workspace-sidebar-inner">
         {settingsSidebar || (
           <div className="workspace-sidebar-body">
-            <button className="workspace-search no-drag" data-testid="search-open" aria-label={t('Search')} title={`${t('Search')} (${keys('⌘K')})`} onClick={search}><Search className="flex-none" size={16} aria-hidden="true" /><span>{t('Search')}</span><kbd>{keys('⌘K')}</kbd></button>
+            <button className="workspace-search no-drag" data-testid="search-open" aria-label={t('Search')} title={`${t('Search')} (⌘K)`} onClick={search}><Search className="flex-none" size={16} aria-hidden="true" /><span>{t('Search')}</span><kbd>⌘K</kbd></button>
             <nav aria-label={t('Workspace')}>{links.map(nav)}</nav>
             <FoldersNav folders={folders} route={route} go={navigate} />
           </div>
@@ -123,8 +122,8 @@ export function Workspace({ route, meeting, folders, go, back, forward, search, 
       <header className="workspace-toolbar" data-note={note} data-recording-return={returnToRecording}>
         <div className="workspace-breadcrumb drag">
           <span className="workspace-history">
-            <button data-testid="nav-back" className="ghost-btn workspace-icon no-drag" disabled={!back && !note} onClick={back ?? (() => go(''))} aria-label={t('Back')} title={`${t('Back')} (${keys('⌘[')})`}><ChevronLeft size={14} className="rtl:-scale-x-100" aria-hidden="true" /></button>
-            <button data-testid="nav-forward" className="ghost-btn workspace-icon no-drag" disabled={!forward} onClick={forward} aria-label={t('Forward')} title={`${t('Forward')} (${keys('⌘]')})`}><ChevronRight size={14} className="rtl:-scale-x-100" aria-hidden="true" /></button>
+            <button data-testid="nav-back" className="ghost-btn workspace-icon no-drag" disabled={!back && !note} onClick={back ?? (() => go(''))} aria-label={t('Back')} title={`${t('Back')} (⌘[)`}><ChevronLeft size={14} className="rtl:-scale-x-100" aria-hidden="true" /></button>
+            <button data-testid="nav-forward" className="ghost-btn workspace-icon no-drag" disabled={!forward} onClick={forward} aria-label={t('Forward')} title={`${t('Forward')} (⌘])`}><ChevronRight size={14} className="rtl:-scale-x-100" aria-hidden="true" /></button>
           </span>
           <span data-testid="workspace-heading" aria-current="page" title={label}>{label}</span>
         </div>

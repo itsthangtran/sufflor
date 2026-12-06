@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callAppId, micPids, tabTitleApp, CALL_GONE_MS, callGone, watchEveryMs, windowGone, decide, ended, isOwnMicApp, useCallApps, type Signals } from '../src/main/detect'
+import { callAppId, micPids, tabTitleApp, CALL_GONE_MS, callGone, watchEveryMs, windowGone, decide, ended, type Signals } from '../src/main/detect'
 import type { CalEvent } from '../src/main/calendar'
 
 const NOW = Date.parse('2026-10-29T15:00:00Z')
@@ -177,41 +177,6 @@ describe('all supported browsers need a call sign', () => {
   })
   it('does not match lookalike helper prefixes', () => {
     for (const id of ['net.whatsapp.WhatsAppOther', 'WhatsApp-HelperOther', 'com.apple.avconferencedOther']) expect(callAppId(id)).toBeNull()
-  })
-})
-
-describe('call apps on Windows and Linux', () => {
-  const on = (platform: string, fn: () => void) => { useCallApps(platform); try { fn() } finally { useCallApps('darwin') } }
-  it('Windows names apps by their program: Zoom, the new and classic Teams, Webex, Slack, Discord, WhatsApp', () => on('win32', () => {
-    for (const [id, name] of [['zoom.exe', 'Zoom'], ['ms-teams.exe', 'Teams'], ['teams.exe', 'Teams'], ['webex.exe', 'Webex'], ['ciscocollabhost.exe', 'Webex'], ['slack.exe', 'Slack'], ['discord.exe', 'Discord'], ['whatsapp.root.exe', 'WhatsApp']])
-      expect(decide(sig({ micApps: [{ bundleId: id, name: id }] }), NOW, none)?.app).toBe(name)
-    // the Mac's ids mean nothing there
-    expect(decide(sig({ micApps: [zoom] }), NOW, none)).toBeNull()
-  }))
-  it("Zoom's meeting host on Windows counts while Zoom runs", () => on('win32', () => {
-    expect(callAppId('cpthost.exe')).toBe('zoom.exe')
-    expect(decide(sig({ micApps: [{ bundleId: 'cpthost.exe', name: 'CptHost' }], runningApps: ['zoom.exe'] }), NOW, none)).toMatchObject({ app: 'Zoom', key: 'app:zoom.exe' })
-    expect(decide(sig({ micApps: [{ bundleId: 'cpthost.exe', name: 'CptHost' }] }), NOW, none)).toBeNull()
-  }))
-  it('a browser on Windows counts with a call in its window title', () => on('win32', () => {
-    expect(tabTitleApp('msedge.exe')).toBe('msedge.exe')
-    expect(decide(sig({ micApps: [{ bundleId: 'chrome.exe', name: 'Chrome', title: 'Meet - abc-defg-hij - Google Chrome' }] }), NOW, none)?.app).toBe('Chrome')
-    expect(decide(sig({ micApps: [{ bundleId: 'chrome.exe', name: 'Chrome', title: 'Inbox - Google Chrome' }] }), NOW, none)).toBeNull()
-  }))
-  it('Linux knows programs and Flatpak ids', () => on('linux', () => {
-    for (const [id, name] of [['zoom', 'Zoom'], ['us.zoom.Zoom', 'Zoom'], ['teams-for-linux', 'Teams'], ['com.slack.Slack', 'Slack'], ['Discord', 'Discord'], ['webex', 'Webex']])
-      expect(decide(sig({ micApps: [{ bundleId: id, name: id }] }), NOW, none)?.app).toBe(name)
-    expect(decide(sig({ micApps: [{ bundleId: 'org.mozilla.firefox', name: 'Firefox', title: 'Zoom Meeting — Mozilla Firefox' }] }), NOW, none)?.app).toBe('Firefox')
-  }))
-  it("Sufflor's own recorder on the mic is never a call", () => {
-    for (const [p, ids] of [['win32', ['yogurt-audio.exe', 'yogurt.exe']], ['linux', ['yogurt-audio', 'yogurt', 'Sufflor']]] as const) on(p, () => {
-      for (const id of ids) {
-        expect(isOwnMicApp(id)).toBe(true)
-        expect(decide(sig({ micApps: [{ bundleId: id, name: id, title: 'Zoom meeting' }] }), NOW, none)).toBeNull()
-      }
-      expect(isOwnMicApp('zoom.exe')).toBe(false)
-    })
-    expect(isOwnMicApp('yogurt-audio')).toBe(false)
   })
 })
 

@@ -6,12 +6,14 @@ import { t } from '../../shared/i18n'
 /** one message is never this big; a client sending more is cut off rather than growing memory */
 const MAX_LINE = 1024 * 1024
 
+export type McpSocket = { clients(): string[]; close(): Promise<void> }
+
 /**
- * The MCP server on a Unix socket in the profile folder (a named pipe on Windows), one JSON message a line (MCP's stdio framing, which the
- * yogurt-mcp helper passes through). Only this Mac's user can open it. clients: the apps connected now, by the
+ * The MCP server on a Unix socket in the profile folder. The Swift helper passes through one JSON message per line.
+ * Only this Mac's user can open it. clients: the apps connected now, by the
  * name they gave (onClients hears every change, for Settings).
  */
-export async function serveMcp(path: string, mcp: Mcp, onClients: (names: string[]) => void) {
+export async function serveMcp(path: string, mcp: Mcp, onClients: (names: string[]) => void): Promise<McpSocket> {
   const names = new Map<Socket, string>()
   const changed = () => { try { onClients([...names.values()]) } catch (e) { console.error('mcp: telling about clients failed', e) } }
   const server = createServer((sock) => {
@@ -45,12 +47,10 @@ export async function serveMcp(path: string, mcp: Mcp, onClients: (names: string
     sock.on('close', gone)
     sock.on('error', gone)
   })
-  // a Windows named pipe is no file: nothing is left by a crash, and Windows decides who may open it
-  const pipe = path.startsWith('\\\\.\\pipe\\')
-  // a socket file left by a crash refuses to be listened on again
-  if (!pipe && existsSync(path)) unlinkSync(path)
+  // A socket file left by a crash refuses to be listened on again.
+  if (existsSync(path)) unlinkSync(path)
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(path, () => { server.off('error', reject); resolve() }) })
-  if (!pipe) chmodSync(path, 0o600)
+  chmodSync(path, 0o600)
   return {
     clients: () => [...names.values()],
     close: () => new Promise<void>((resolve) => {

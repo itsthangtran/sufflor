@@ -63,8 +63,6 @@ export type McpDeps = {
   /** a finished meeting's audio files (none while it records) */
   audio: (id: string) => Promise<Array<{ track: Track; path: string }>>
   app: McpApp
-  /** the computer, for the words other apps' models read (a Mac when left out) */
-  platform?: string
   /** main.log, which goes in public issues: ids and outcomes only, never names or words */
   log?: (line: string) => void
 }
@@ -79,8 +77,7 @@ export const folderArg = { type: 'string', description: 'A folder: its id or nam
 const inFolder = { type: 'string', description: 'Only meetings in this folder: its id or name, from list_folders' }
 const person = { type: 'string', description: 'Only meetings with this person: their name or email, from list_people' }
 const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
-/** The reading tools, in this computer's words: a Mac records AAC in .m4a, Windows and Linux Ogg Opus (a backup can bring either) */
-const readTools = (platform: string): Tool[] => [
+const readTools = [
   { name: 'list_folders', description: 'The folders the person files meetings in: id, name and how many meetings each holds. Pass a folder to list_meetings or search to read only its meetings.',
     inputSchema: { type: 'object', properties: {} } },
   { name: 'list_meetings', description: 'Meetings recorded in Sufflor, newest first: id, title, start and end (ISO times), people invited (attendees: name and email from the calendar), call app, and the folders it is in. Optional query finds meetings by words in their title, transcript or notes; optional folder keeps only that folder\'s meetings; optional person keeps only meetings with them.',
@@ -105,13 +102,10 @@ const readTools = (platform: string): Tool[] => [
     inputSchema: { type: 'object', properties: {} } },
   { name: 'export_meeting', description: "A meeting as one Markdown document, exactly as Sufflor's Export Markdown saves it: title, date, people, the notes, and the transcript. side \"summary\" (default) uses Sufflor's summary, \"my_notes\" the person's own notes.",
     inputSchema: { type: 'object', properties: { id: idArg, side: { type: 'string', enum: ['summary', 'my_notes'] } }, required: ['id'] } },
-  { name: 'get_audio', description: platform === 'darwin'
-    ? "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a. Gives paths, which apps on this Mac can open."
-    : "A meeting's recording as files on this computer: one per side (track me: the person's microphone; them: the other side of the call), Ogg Opus in .ogg (AAC in .m4a for a meeting recorded on a Mac). Gives paths, which apps on this computer can open.",
+  { name: 'get_audio', description: "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a or a format retained from an older recording. Gives paths, which apps on this Mac can open.",
     inputSchema: { type: 'object', properties: { id: idArg }, required: ['id'] } },
 ].map((t) => ({ ...t, annotations: readOnly }))
-export const mcpTools = (platform: string): Tool[] => [...readTools(platform), ...changeTools, ...importTools]
-export const MCP_TOOLS = mcpTools('darwin')
+export const MCP_TOOLS: Tool[] = [...readTools, ...changeTools, ...importTools]
 /** the tools that change something: only with "Let AI apps make changes" on */
 const CHANGES = new Set([...changeTools, ...importTools].map((t) => t.name))
 
@@ -132,8 +126,6 @@ export type Ctx = {
 }
 
 export function createMcp(d: McpDeps): Mcp {
-  const mac = (d.platform ?? 'darwin') === 'darwin'
-  const listed = mcpTools(d.platform ?? 'darwin')
   const log = d.log ?? ((line: string) => console.info('MCP', line))
   // the calendar's people with their emails (null when the calendar gave none): another app can write to them or match them
   const summary = (m: Meeting) => ({ id: m.id, title: m.title, start: iso(m.startedAt), end: iso(m.endedAt), people: m.attendees.map((a) => a.name),
@@ -179,8 +171,7 @@ export function createMcp(d: McpDeps): Mcp {
   const who = (speaker: string | null, track: Track) => (speaker === AUDIO_SPEAKER ? 'Audio' : speaker === 'me' || (track === 'me' && !micVoice({ track, speaker })) ? d.me() || 'You' : speaker || 'Them')
   const events = (r: { status: CalendarStatus; events: CalEvent[] }) => {
     if (!r.events.length && r.status !== 'granted') {
-      return r.status === 'unsupported' ? 'Sufflor has no calendar on this computer. The person can add a calendar link in Sufflor: Settings, Calendars.'
-        : `Sufflor can't read the calendar (${r.status === 'error' ? 'reading it failed' : 'it has no access'}). The person can connect it in Sufflor: Settings, Calendars.`
+      return `Sufflor can't read the calendar (${r.status === 'error' ? 'reading it failed' : 'it has no access'}). The person can connect it in Sufflor: Settings, Calendars.`
     }
     return JSON.stringify(r.events.map((e) => {
       const note = [e.id, ...(e.aliases ?? [])].map((id) => d.store.meetingForEvent(id)).find((m) => m && m.trashedAt == null)
@@ -238,7 +229,7 @@ export function createMcp(d: McpDeps): Mcp {
       if ('unavailable' in got) {
         throw new Refusal(got.unavailable === 'model'
           ? "Sufflor's notes model is still downloading, so it can't answer questions yet. Use search and get_transcript instead, or ask again later."
-          : `Sufflor is recording a meeting, and on this ${mac ? 'Mac' : 'computer'} it answers questions once the recording ends. Use search and get_transcript meanwhile.`)
+          : 'Sufflor is recording a meeting, and on this Mac it answers questions once the recording ends. Use search and get_transcript meanwhile.')
       }
       return JSON.stringify({
         answer: got.answer, ...(got.stopped ? { note: 'The answer took too long and was stopped; this is what was written.' } : {}),
@@ -297,12 +288,12 @@ export function createMcp(d: McpDeps): Mcp {
           protocolVersion: VERSIONS.includes(String(asked)) ? asked : VERSIONS[0],
           capabilities: { tools: {} },
           serverInfo: { name: 'yogurt', title: 'Sufflor', version: d.version },
-          instructions: `Sufflor holds the person's meeting notes, transcripts and recordings on this ${mac ? 'Mac' : 'computer'}. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio.`
+          instructions: `Sufflor holds the person's meeting notes, transcripts and recordings on this Mac. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio.`
             + " With changes allowed in Sufflor's Settings, it can also file and edit meetings, take notes of a call, and bring in meetings from other notes apps (create_meeting).",
         })
       }
       if (method === 'ping') return ok(msgId, {})
-      if (method === 'tools/list') return ok(msgId, { tools: listed })
+      if (method === 'tools/list') return ok(msgId, { tools: MCP_TOOLS })
       if (method === 'tools/call') {
         const name = String(params?.name ?? '')
         const tool = tools[name]

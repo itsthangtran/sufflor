@@ -4,18 +4,17 @@
 // as asr/transcribe.ts. Prints how long each clip took against its length (the realtime factor, under 1 keeps up).
 //
 //   node scripts/whisper-smoke.mjs --bin <whisper-server> --model <ggml .bin> [--vad <silero .bin>]
-//     --wav a.wav,b.wav [--expect word,word] [--runs 3] [--label name] [--silence] [--unicode-dir] [--threads N]
+//     --wav a.wav,b.wav [--expect word,word] [--runs 3] [--label name] [--silence] [--threads N]
 //     [--engine parakeet] [--cpu]
 // --engine parakeet: the program is parakeet-server and the model a Parakeet one (the same launcher and request; it has
-// no beam, so both columns are the same reading). --cpu: on the processor alone, as the app runs Parakeet on Windows and Linux.
+// no beam, so both columns are the same reading). --cpu: check the processor without Metal.
 // --expect: words the first clip must contain. --silence: also send 3 s of silence, which crashed the server with VAD on
-// before native/whisper-server.patch. --unicode-dir: first copy the program's folder, the model and the VAD model under a
-// folder named like a Windows user called José (and a few more scripts), as an installed copy and its models would be.
+// before native/whisper-server.patch.
 // --threads: whisper's threads, by default 4 (what the app passes) but never more than the computer has: with more threads
 // than cores whisper slowed down 5 to 200 times (ggml's threads wait by spinning). Writes a row to $GITHUB_STEP_SUMMARY when it is set.
-import { appendFileSync, cpSync, mkdtempSync, readFileSync } from 'node:fs'
-import { availableParallelism, cpus, tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { appendFileSync, readFileSync } from 'node:fs'
+import { availableParallelism, cpus } from 'node:os'
+import { basename } from 'node:path'
 import { registerHooks } from 'node:module'
 import { parseArgs } from 'node:util'
 
@@ -30,20 +29,13 @@ const { createWhisperServer } = await import('../src/main/asr/server.ts')
 const { values: a } = parseArgs({
   options: {
     bin: { type: 'string' }, model: { type: 'string' }, vad: { type: 'string' }, wav: { type: 'string' },
-    expect: { type: 'string' }, runs: { type: 'string', default: '3' }, label: { type: 'string' }, silence: { type: 'boolean' }, 'unicode-dir': { type: 'boolean' }, threads: { type: 'string' }, engine: { type: 'string' }, cpu: { type: 'boolean' },
+    expect: { type: 'string' }, runs: { type: 'string', default: '3' }, label: { type: 'string' }, silence: { type: 'boolean' }, threads: { type: 'string' }, engine: { type: 'string' }, cpu: { type: 'boolean' },
   },
 })
 if (!a.bin || !a.model || !a.wav) { console.error('--bin, --model and --wav are needed'); process.exit(2) }
 const runs = Number(a.runs)
 const label = a.label ?? basename(a.model)
 const threads = Number(a.threads ?? Math.min(4, availableParallelism()))
-if (a['unicode-dir']) {
-  const home = join(mkdtempSync(join(tmpdir(), 'w-')), 'Users', 'Jos\u00e9 \u00d1and\u00fa \u6d4b\u8bd5')
-  cpSync(dirname(a.bin), join(home, 'bin'), { recursive: true })
-  for (const k of ['model', 'vad']) if (a[k]) { cpSync(a[k], join(home, 'models', basename(a[k]))); a[k] = join(home, 'models', basename(a[k])) }
-  a.bin = join(home, 'bin', basename(a.bin))
-  console.log(`running from ${a.bin}`)
-}
 
 /** milliseconds of 16-bit PCM in a WAV file */
 const wavMs = (buf) => {

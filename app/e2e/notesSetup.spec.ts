@@ -239,23 +239,6 @@ test('AI status stays on every workspace page and clears recording and More in n
         }
       }
     }
-    // Reserve a Windows/Linux control strip as well; RTL must keep More on the status's end.
-    await page.evaluate(() => {
-      document.documentElement.dataset.chrome = 'overlay'
-      document.documentElement.style.setProperty('--controls-end', '138px')
-    })
-    for (const collapsed of [false, true]) {
-      const toggle = page.locator('.workspace-sidebar-toggle')
-      if (await toggle.getAttribute('aria-expanded') !== String(!collapsed)) await toggle.click()
-      for (const route of ['', '/trash', `/note/${other}`]) {
-        await go(page, route)
-        await expectClear(page)
-        if (route.startsWith('/note/')) {
-          const menu = (await page.getByTestId('note-menu-button').boundingBox())!
-          expect(menu.x + menu.width).toBeLessThanOrEqual((await trigger.boundingBox())!.x)
-        }
-      }
-    }
   } finally { await app.close() }
 })
 

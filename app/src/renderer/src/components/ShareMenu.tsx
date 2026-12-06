@@ -3,7 +3,6 @@ import { retryToast, toasts } from './TrashToast'
 import { Copy, Check, CircleAlert, FileDown, ShareTray } from './Icons'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { t } from '../../../shared/i18n'
-import { command, onMac } from '../keys'
 import { flushOpenNotes } from '../noteAutosave'
 import { shareTarget } from '../../../shared/exportNotes'
 import type { NoteStatus } from '../../../shared/types'
@@ -67,7 +66,7 @@ export function ShareMenu({ id, shown, status, hasEnhanced, beforeUse }: { id: s
 
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
-      if (!e.repeat && command(e) && e.shiftKey && !e.altKey && !(onMac() && e.ctrlKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); void copy('notes') }
+      if (!e.repeat && e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'c') { e.preventDefault(); void copy('notes') }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)

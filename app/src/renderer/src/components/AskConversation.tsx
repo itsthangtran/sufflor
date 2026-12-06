@@ -29,7 +29,6 @@ import { questionAnswerClipboard } from '../../../shared/exportNotes'
 import { copyAskSelection } from '../askClipboard'
 import { attachAskTracer } from '../askTracer'
 import { AskRecordingWait } from '../askAvailability'
-import { onMac } from '../keys'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { mentionPosition, textareaMentionRect } from '../mentionPlacement'
 
@@ -53,7 +52,7 @@ export function AskConversation({ id, pendingDraftKey, initial, loadError = fals
     document.addEventListener('copy', copy)
     return () => document.removeEventListener('copy', copy)
   }, [enhanced])
-  const deviceWait = useContext(AskRecordingWait) ?? (onMac() && !!chat?.waitsForMeeting)
+  const deviceWait = useContext(AskRecordingWait) ?? !!chat?.waitsForMeeting
   const recordingWait = deviceWait || !!chat?.waitsForTranscript
   const waitReason = chat?.waitsForTranscript ? t('Available when the transcript is ready.') : deviceWait ? t('Available after recording') : undefined
   const [text, setText] = useState((pendingDraftKey ? drafts.get(pendingDraftKey) : undefined) ?? drafts.get(id) ?? initial?.draft ?? '')

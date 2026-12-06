@@ -1,10 +1,8 @@
 import { speakerName } from '../speakerName'
 
 /**
- * What a call app's window says about who is in the call and who is talking, read from its accessibility tree
- * (yogurt-mac call-watch copies it out on a Mac, yogurt-system on Linux; this reads either). Every rule fails towards
- * reading nothing, so a changed app means Them, never a wrong name. The signals each app gives, and how sure we are of
- * them, are in the comments.
+ * Names and active speakers from a call window's macOS Accessibility tree. Rules fail towards reading nothing,
+ * so a changed call app means Them, never a wrong name.
  */
 
 /** one element of the tree as the helper copies it: role, subrole, description, title, value, identifier, DOM classes, size */
@@ -14,13 +12,10 @@ export type CallKind = 'zoom' | 'teams' | 'meet' | 'webex'
 /** byMute: `speaking` is only the one other person not muted (Teams meetings mark nobody), not a mark of the app */
 export type CallReading = { speaking: string[]; participants: string[]; me: string | null; byMute?: boolean }
 
-// A role has two names: macOS Accessibility says AXTabGroup, AXStaticText, AXRow, AXOutline; AT-SPI (Linux) says
-// page tab, label/static/text, table row/list item, tree table/table/list. The rules below know both. Windows's helper
-// gives UI Automation's control types the AT-SPI names (yogurt-system parse.rs uia_role), so it reads as Linux does.
-const TAB_GROUP = new Set(['AXTabGroup', 'page tab'])
-const STATIC_TEXT = new Set(['AXStaticText', 'static', 'label', 'text', 'paragraph', 'heading', 'caption'])
-const ROW = new Set(['AXRow', 'table row', 'list item', 'row'])
-const OUTLINE = new Set(['AXOutline', 'tree table', 'table', 'list', 'list box', 'outline', 'tree'])
+const TAB_GROUP = 'AXTabGroup'
+const STATIC_TEXT = new Set(['AXStaticText'])
+const ROW = new Set(['AXRow'])
+const OUTLINE = new Set(['AXOutline'])
 
 const uniq = (xs: string[]) => [...new Map(xs.map((x) => [x.toLocaleLowerCase(), x])).values()]
 const walk = (n: AxNode, fn: (n: AxNode, up: AxNode[]) => void, up: AxNode[] = []) => {
@@ -61,7 +56,7 @@ const OTHER_STATUS = /^(video (on|off)|no audio.*|telephone.*|screen sharing.*|p
  * The audio states Zoom writes where the language table has none: a person who never joined audio ("No audio
  * connected", 170 of 1744 tiles read on a real call, the rest computer audio muted or unmuted) and a dial-in. They
  * say the words are a tile as surely as the muted and unmuted words do, so that person is read instead of dropped.
- * English only as measured, like the Linux tile; another language falls back to the table above.
+ * English only as measured; another language falls back to the table above.
  */
 const AUDIO_ELSE = /^(no audio.*|telephone.*)$/i
 /** Zoom's own tags after a name, alone or together ("(Host, me)"): never part of it */
@@ -96,44 +91,19 @@ export function zoomTile(description: string): { name: string; talking: boolean 
   return name ? { name, talking } : null
 }
 
-// Linux's Zoom Workplace draws each video tile as a push button named "video item <name>", with " Active Speaker"
-// appended on the active-speaker view (Zoom 7.2.1: the only tile carries it even in a call of one). The words are
-// English only as measured; another language reads as nothing rather than a wrong name.
-const LINUX_TILE = /^video item\s+(.+)$/i
-const LINUX_ACTIVE = /\s+active speaker$/i
-
-/** "video item Ana Ruiz Active Speaker" → Ana Ruiz, talking; null when it isn't a tile */
-export function zoomLinuxTile(name: string): { name: string; talking: boolean } | null {
-  const m = LINUX_TILE.exec(name.normalize('NFKC').trim())
-  if (!m) return null
-  const talking = LINUX_ACTIVE.test(m[1])
-  const person = cleanZoom(m[1].replace(LINUX_ACTIVE, ''))
-  return person ? { name: person, talking } : null
-}
-
-const zoomCaption = (n: AxNode) => n.r === 'caption' || /caption|transcript/i.test(n.i ?? '')
+const zoomCaption = (n: AxNode) => /caption|transcript/i.test(n.i ?? '')
   || /^(?:(?:closed|live|full) )?(?:captions?|transcript(?:ion)?)$/i.test(n.d ?? n.t ?? '')
 
 function readZoom(windows: AxWindow[]): CallReading {
   const speaking: string[] = [], participants: string[] = []
-  const linuxTiles: Array<{ name: string; talking: boolean }> = []
   let me: string | null = null
   for (const w of windows) {
     walk(w.tree, (n, up) => {
-      // the words are the description on a Mac and Linux, the name under UI Automation (Windows)
       const tileWords = n.d ?? n.t
-      if (TAB_GROUP.has(n.r) && tileWords) {
+      if (n.r === TAB_GROUP && tileWords) {
         const tile = zoomTile(tileWords)
         if (tile) { participants.push(tile.name); if (tile.talking) speaking.push(tile.name) }
       }
-      // the Linux Zoom Workplace tile is a push button named "video item <name> [Active Speaker]"
-      if (n.r === 'push button' || n.r === 'toggle button') {
-        for (const raw of [n.t, n.d]) {
-          const tile = raw ? zoomLinuxTile(raw) : null
-          if (tile) { participants.push(tile.name); linuxTiles.push(tile) }
-        }
-      }
-      // the floating window's "Talking: Name"; AT-SPI labels carry it as their name
       if (STATIC_TEXT.has(n.r)) {
         for (const raw of [n.v, n.t]) {
           if (!raw) continue
@@ -156,9 +126,6 @@ function readZoom(windows: AxWindow[]): CallReading {
       }
     })
   }
-  // The Linux view always says "Active Speaker" on the tile it is showing, even with one person in the call, so the
-  // mark is trusted only with three or more tiles (the same threshold the Mac mark has).
-  if (uniq(linuxTiles.map((t) => t.name)).length >= 3) for (const t of linuxTiles) if (t.talking) speaking.push(t.name)
   return { speaking: uniq(speaking), participants: uniq(participants), me }
 }
 
@@ -179,7 +146,7 @@ const MEET_WORDS = new Set(['meet', 'reframe', 'captions', 'chat', 'people', 'ac
 /** the chat panel: its messages stand alone like names (a one-word message, "lightsage", was taken for a person) */
 const MEET_CHAT = /\b(chat|messages?)\b/i
 /** the window and the page carry the meeting's name ("Weekly chat"): only what's inside them is checked for the chat panel */
-const MEET_PAGE = new Set(['AXWindow', 'AXWebArea', 'frame', 'document web', 'window'])
+const MEET_PAGE = new Set(['AXWindow', 'AXWebArea'])
 /** lowercase words that sit inside real names: Ana María de la Cruz, Ludwig van Beethoven */
 const PARTICLES = new Set(['de', 'del', 'della', 'der', 'den', 'di', 'da', 'das', 'do', 'dos', 'du', 'la', 'le', 'van', 'von', 'ter', 'ten', 'y', 'e', 'bin', 'binti', 'al', 'el', 'ibn', 'zu'])
 
@@ -202,9 +169,9 @@ function meetName(text: string): string | null {
   return name
 }
 
-/** a toast, banner or other live area: Meet's messages, never a tile (a role on Linux and Windows, a subrole on a Mac) */
-const LIVE = new Set(['alert', 'notification', 'status bar', 'status', 'log', 'marquee', 'timer', 'AXApplicationAlert', 'AXApplicationStatus', 'AXApplicationLog', 'AXApplicationTimer', 'AXApplicationMarquee'])
-const isLive = (n: AxNode) => LIVE.has(n.r) || (!!n.s && LIVE.has(n.s))
+/** Live announcements in Meet never describe a participant tile. */
+const LIVE = new Set(['AXApplicationAlert', 'AXApplicationStatus', 'AXApplicationLog', 'AXApplicationTimer', 'AXApplicationMarquee'])
+const isLive = (n: AxNode) => !!n.s && LIVE.has(n.s)
 
 function readMeet(windows: AxWindow[], o: { talkingClasses?: string[] }): CallReading {
   const marks = new Set(o.talkingClasses ?? MEET_TALKING_CLASSES)
@@ -241,13 +208,8 @@ function readMeet(windows: AxWindow[], o: { talkingClasses?: string[] }): CallRe
 }
 
 // ---- Microsoft Teams (new Teams, com.microsoft.teams2, and classic) ----
-// Measured on Teams for Linux 2.28.0 (AT-SPI, Plasma Wayland): the People panel's "Attendees" tree has rows
-// "Name, Role, Muted|Unmuted" ("Dana Smith, Organizer, Unmuted"), and the row's section repeats it. Teams marks the
-// active speaker only with a ring: no word and no class in the tree. What is read is words only: those roster rows
-// (inside a tree or table named Participants/Attendees/People, so a chat or calendar line that happens to read like
-// one is never a person), an element labelled "Name, speaking" / "Name is speaking" / "Active speaker: Name" (other
-// builds), and "(You)" after the person's own name. When the roster is closed and nobody is marked, only a call of two
-// can be named (attribute.ts).
+// Read roster entries in the People panel, speaking labels and the app's speaker mark. If the roster is closed
+// and nobody is marked, only a call of two can be named (attribute.ts).
 
 // Teams' words by language: English, then German (#83). The German ones are Teams' usual wording, not yet seen in a
 // real tree; a word that's off reads as nothing, never as a wrong name. They are extra signals only, and no language is
@@ -271,9 +233,9 @@ const TEAMS_ME = new RegExp(`^(.{2,60}?)\\s*\\((?:${SELF_TAG})\\)`, 'i')
 const cleanTeams = (s: string) => s.replace(new RegExp(`\\s*\\((?:organizer|presenter|guest|external|organisator(?:in)?|referent(?:in)?|gast|extern|${SELF_TAG})\\)`, 'gi'), '').replace(/[,.:;]+$/, '').trim()
 
 /** the roles a roster row has: the People panel's tree, or a table/list in another build */
-const TEAMS_ROW = new Set(['tree item', 'table row', 'list item', 'row', 'AXRow'])
+const TEAMS_ROW = new Set(['AXRow'])
 /** a list that can hold the roster; its name says whether it does */
-const TEAMS_LIST = new Set(['tree', 'tree table', 'table', 'list', 'list box', 'outline', 'AXOutline', 'AXTable'])
+const TEAMS_LIST = new Set(['AXOutline', 'AXTable'])
 const TEAMS_LIST_NAME = /^(?:meeting )?(?:participants|attendees|people|in (?:this|the) meeting|teilnehm(?:er|ende)|personen|in dieser besprechung)(?![\p{L}])/iu
 
 /** new Teams gives the People panel's elements ids of its own, in every language (#198): a row is
@@ -310,7 +272,7 @@ function teamsPersona(label: string): { name: string; speaking: boolean } | null
   return { name, speaking: fields.some((f) => TEAMS_SAYS.test(f)) }
 }
 
-// The call window's video tiles (new Teams on Windows, #83: a German call): each tile is a menu item whose label starts
+// The call window's video tiles are menu items whose label starts
 // with the person's name, then Teams' words ("Name, Video ist aus, Kontextmenü ist verfügbar"), and it holds a label
 // with just the name. That shape is the same in every language, so the name comes from it and not from words. A guest's
 // badge is an element of its own in the tile and runs on after the name with no comma (#198, Dutch: "Name
@@ -318,14 +280,14 @@ function teamsPersona(label: string): { name: string; speaking: boolean } | null
 // that opens (settings, a person's card) is drawn in Fluent's layer host and never read. In a 1:1 call (0.3.68) the tile's
 // text is the name alone; such a tile counts only in the call window (it has the hang-up button) and outside toolbars,
 // where a menu item that is just its label is a command.
-const TEAMS_TILE = new Set(['menu item', 'AXMenuItem'])
+const TEAMS_TILE = new Set(['AXMenuItem'])
 /** Teams' talking mark (#83, found by a reporter in an 8-person English meeting on Windows): while someone talks, the
  * last child of their tile carries this class, and it moves with the purple speaker ring (34 of 35 readings). When they
  * stop it has other classes; a muted tile has no such child. The Mac's tree carries the page's classes too. */
 export const TEAMS_TALKING_CLASS = 'vdi-frame-occlusion'
 const talkingMark = (tile: AxNode) => !!tile.k?.at(-1)?.c?.includes(TEAMS_TALKING_CLASS)
 const TEAMS_POPUPS = 'fluent-default-layer-host'
-const TEAMS_BARS = new Set(['tool bar', 'menu bar', 'title bar', 'AXToolbar', 'AXMenuBar'])
+const TEAMS_BARS = new Set(['AXToolbar', 'AXMenuBar'])
 /** only a 1:1 call has hold and transfer (a meeting or group call has neither), so it has exactly one other person */
 const TEAMS_ONE_TO_ONE = new Set(['hold-button', 'transfer-button', 'consultative-transfer-button'])
 /** "Anna Becker | Microsoft Teams": a 1:1 call's window is titled with the other person's name */
@@ -349,7 +311,7 @@ const TEAMS_BADGE = /^(?:[^,]*\b(?:network|connection|netzwerk|verbindung)\b[^,]
 const OWN_LABEL = /^(.+?),\s*(\p{L}{1,5})$/u
 
 type Tile = { name: string; speaking: boolean; me: boolean; muted: boolean | null }
-const IMAGE = new Set(['image', 'AXImage'])
+const IMAGE = new Set(['AXImage'])
 const squash = (s: string) => low(s).replace(/[\s._-]+/g, '')
 /** whether a tile's word is my own name: the same, or starting with it ("Alex" in Settings), or the same without its
  * spaces (a computer's login name, "alexmorgan"). `loose` is off where the word could as well be someone else's name. */

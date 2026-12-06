@@ -108,20 +108,13 @@
   .settings-toggle,.settings-toggle-knob,.setup-progress-fill,.settings-jargon-field,.settings-jargon-remove { transition:none; }
 }
 
-/* The launch screen: the mark, and a soft light passing over it. Fades in late (delay set inline) so a quick start never shows it. */
-.boot-screen { position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);opacity:0;animation:boot-in 320ms ease forwards; }
-.boot-mark { color:var(--accent); }
-.boot-band { animation:boot-sweep 1.7s cubic-bezier(.45,0,.25,1) infinite; }
-@keyframes boot-in { to { opacity:1; } }
-@keyframes boot-sweep { 0% { transform:translateX(0); } 70%,100% { transform:translateX(190px); } }
-
 /* The window already has native under-window vibrancy; the launch surface needs no painted fill. */
 .mac-launch { position:fixed;inset:0;display:grid;place-items:center;visibility:hidden;opacity:0;pointer-events:none; }
 .mac-launch[data-active] { visibility:visible;opacity:1;-webkit-app-region:drag;pointer-events:auto; }
 .mac-launch-mark { translate:0 -1vh; }
 .mac-launch[data-active] + .app-shell { visibility:hidden;opacity:0; }
 @media (prefers-reduced-transparency:reduce) {
-  .mac-launch,html.main-window:not([data-chrome=overlay]) #root:empty { background:var(--bg); }
+  .mac-launch,html.main-window #root:empty { background:var(--bg); }
 }
 @media (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) {
   .mac-launch:not([data-active]) { transition:opacity var(--dur-base) var(--ease-out),visibility 0s var(--dur-base); }
@@ -415,7 +408,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ob-copy,.ob-stage-art { animation:motion-fade var(--dur-micro) var(--ease-out); }
-  .boot-band,.ob-lane,.ob-meeting-note,.ob-people li,.ob-prompt,.ob-rec-dot,.ob-settings-yogurt { animation:none; }
+  .ob-lane,.ob-meeting-note,.ob-people li,.ob-prompt,.ob-rec-dot,.ob-settings-yogurt { animation:none; }
   .ob-button,.ob-steps span,.ob-progress-fill { transition:none; }
   /* the end of each story, still */
   .ob-swap-from { animation:none;opacity:0; }
@@ -460,16 +453,10 @@ button.settings-row:focus-visible { --arrow-offset:2px;background-color:var(--ro
 
 @media (prefers-reduced-motion:reduce) { .ob-button:active:not(:disabled) { transform:none; } }
 
-/* Calendar link (Windows and Linux): one form, in Settings' calendars and the first run's calendar screen */
+/* Private iCal links alongside the Mac's calendars. */
 .settings-calendar-link { margin:0 20px 20px;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--card); }
-.settings-calendar-link .calendar-link-form { max-width:none; }
-.calendar-link-form {width:100%;max-width:440px;font-size:12px;line-height:18px;color:var(--muted); }
+.calendar-link-form { width:100%;font-size:12px;line-height:18px;color:var(--muted); }
 .calendar-link-fields { display:flex;flex-direction:column;gap:12px;min-width:0;border:0;padding:0;margin:0; }
-.calendar-link-providers { display:flex;gap:4px; }
-.calendar-link-provider { padding:3px 10px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--muted);background:transparent; }
-.calendar-link-provider[aria-selected="true"] { border-color:var(--muted);background:var(--control-hover);color:var(--ink); }
-.calendar-link-steps { margin:0;padding-inline-start:18px;list-style:decimal;display:flex;flex-direction:column;gap:2px; }
-.calendar-link-open { align-self:flex-start; }
 .calendar-link-field { display:flex;flex-direction:column;gap:6px; }
 .calendar-link-field label { color:var(--ink);font-weight:500; }
 .calendar-link-footer { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px; }
@@ -478,10 +465,6 @@ button.settings-row:focus-visible { --arrow-offset:2px;background-color:var(--ro
 .calendar-link-input:focus-visible { outline:2px solid var(--accent);outline-offset:1px; }
 .calendar-link-error { color:var(--danger, #C4352B); }
 .calendar-link-note { font-size:11px; }
-/* the first run: the form takes the actions row, and ends with Connect and Not now like every other screen */
-.ob-actions > .calendar-link-form { flex:1;max-width:400px; }
-.calendar-link-actions { display:flex;align-items:center;gap:8px;margin-top:8px; }
-.ob-actions > .calendar-link-form .calendar-link-input { height:36px;border-radius:9px;font-size:13px; }
 
 .settings-nav { display:flex;flex-direction:column;min-height:0;overflow:hidden; }
 .settings-nav .settings-back { flex:none;color:var(--written); }

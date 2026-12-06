@@ -86,7 +86,6 @@ it('paired: the phone, Connected or when it was last seen, and Unpair with an in
 const MAC_NETWORK = 'Sufflor needs Local Network access'
 const NETWORK_HELP = 'Allow Sufflor in Local Network settings. If it isn’t listed, restart Sufflor.'
 const NETWORK_BUTTON = 'Open Privacy & Security settings'
-const PC_NETWORK = "Your iPhone can't see this computer. Allow Sufflor through your firewall on private networks."
 
 it('an advert the network refused says how to let the iPhone see this computer, while pairing and once paired', async () => {
   vi.stubGlobal('window', { yogurt: { phone: true, platform: 'darwin' } })
@@ -104,13 +103,6 @@ it('an advert the network refused says how to let the iPhone see this computer, 
     const paired = await render({ ...idle, error: 'network', paired: { name: 'Test iPhone', lastSeen: NOW } })
     expect(paired).toContain(MAC_NETWORK)
     expect(paired).not.toContain(WIFI)
-    for (const platform of ['win32', 'linux']) {
-      vi.stubGlobal('window', { yogurt: { phone: true, platform } })
-      const other = await render({ ...idle, error: 'network', paired: { name: 'Test iPhone', lastSeen: NOW } })
-      expect(other).toContain(PC_NETWORK)
-      expect(other).not.toContain(MAC_NETWORK)
-      expect(other).not.toContain(NETWORK_BUTTON)
-    }
   } finally { vi.stubGlobal('window', { yogurt: { phone: true } }) }
 })
 
@@ -134,7 +126,7 @@ it('shows nothing when the companion is not running', async () => {
 it('translates the Phone section in every interface language', () => {
   for (const { id } of LOCALES) {
     setLanguage(id)
-    for (const key of ['Already have Sufflor on your iPhone?', 'Pair a phone', 'Open Sufflor on your iPhone and type this code', WIFI, 'Unpair your iPhone? It keeps its copy until you pair again.', MAC_NETWORK, NETWORK_HELP, NETWORK_BUTTON, PC_NETWORK]) {
+    for (const key of ['Already have Sufflor on your iPhone?', 'Pair a phone', 'Open Sufflor on your iPhone and type this code', WIFI, 'Unpair your iPhone? It keeps its copy until you pair again.', MAC_NETWORK, NETWORK_HELP, NETWORK_BUTTON]) {
       expect(t(key).trim()).not.toBe('')
       if (id !== 'en') expect(t(key)).not.toBe(key)
     }

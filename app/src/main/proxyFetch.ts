@@ -52,8 +52,8 @@ export function proxyAwareFetch(deps: ProxyDeps): Fetch {
 }
 
 /**
- * HTTPS_PROXY, ALL_PROXY and HTTP_PROXY (and NO_PROXY) as command-line switches for the system's network, which only
- * reads them itself on Linux. A name and password are left out: the switch doesn't take them, and they never reach the log.
+ * Forward HTTPS_PROXY, ALL_PROXY, HTTP_PROXY and NO_PROXY to Electron's network on macOS.
+ * A name and password are left out: the switch doesn't take them, and they never reach the log.
  */
 export function proxySwitches(env: Record<string, string | undefined>): Record<string, string> {
   const get = (name: string) => env[name]?.trim() || env[name.toLowerCase()]?.trim()

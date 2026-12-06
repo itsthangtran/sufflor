@@ -34,7 +34,7 @@ export function hookGranola(d: {
 
   const keyFailure = () => new Refusal(t("Sufflor couldn't open secure storage."))
   const secure = () => {
-    if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) throw keyFailure()
+    if (!safeStorage.isEncryptionAvailable()) throw keyFailure()
   }
   const seal = (value: string) => {
     secure()

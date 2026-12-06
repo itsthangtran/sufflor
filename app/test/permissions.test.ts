@@ -81,53 +81,6 @@ describe('permission status from the helper', () => {
   })
 })
 
-describe('permissions on Windows and Linux', () => {
-  const offMac = (platform: string, o: { micBlocked?: () => boolean } = {}) => {
-    const calls: string[][] = [], opened: string[] = []
-    const p = createPermissions({ platform, ...o, helper: async (a) => { calls.push(a); return {} }, notifications: () => 'unknown', askNotifications: async () => 'unknown', open: (u) => opened.push(u) })
-    return { p, calls, opened }
-  }
-  it('nothing needs asking: the mic, call audio and notifications are on, and no helper is asked', async () => {
-    for (const platform of ['win32', 'linux']) {
-      const { p, calls } = offMac(platform)
-      expect(await p.status()).toEqual({
-        mic: 'granted',
-        systemAudio: 'granted',
-        calendar: 'unknown',
-        // Linux reads call names through AT-SPI, which has no permission prompt; Windows has no such permission
-        accessibility: 'granted',
-        notifications: 'granted',
-      })
-      expect(await p.request('mic')).toBe('granted')
-      expect(calls).toEqual([])
-    }
-  })
-  it("Windows can block the mic in its Privacy settings: once the recorder said so it reads as off, and Settings opens Windows' microphone page", async () => {
-    let blocked = true
-    const { p, opened } = offMac('win32', { micBlocked: () => blocked })
-    expect((await p.status()).mic).toBe('denied')
-    await p.openSettings('mic')
-    expect(opened).toEqual(['ms-settings:privacy-microphone'])
-    blocked = false
-    expect((await p.status()).mic).toBe('granted')
-  })
-  it("Windows: Manage for call audio opens Windows' Sound page (it did nothing), where the device a call plays on shows", async () => {
-    const { p, opened } = offMac('win32')
-    await p.openSettings('systemAudio')
-    expect(opened).toEqual(['ms-settings:sound'])
-  })
-  it('Linux has no settings page to open', async () => {
-    const { p, opened } = offMac('linux')
-    await p.openSettings('mic')
-    expect(opened).toEqual([])
-  })
-  it('a Mac (no platform given, or darwin) works as before', async () => {
-    const { p, calls } = offMac('darwin')
-    await p.status()
-    expect(calls).toEqual([['permissions']])
-  })
-})
-
 describe('media pause', () => {
   const rig = (paused: unknown, slowMs = 0) => {
     const calls: string[][] = []

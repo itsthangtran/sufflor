@@ -33,10 +33,6 @@ export function parseStatus(raw: unknown, o: { axAsked?: boolean } = {}): Omit<P
   const accessibility: Access = r.accessibility === true ? 'granted' : r.accessibility === false && o.axAsked ? 'denied' : 'unknown'
   return { mic, systemAudio, calendar, accessibility }
 }
-
-/** Windows' own pages for these (Linux has none): a mic blocked under Privacy & security is turned on there */
-export const WINDOWS_SETTINGS: Partial<Record<PermissionKind, string>> = { mic: 'ms-settings:privacy-microphone', systemAudio: 'ms-settings:sound', notifications: 'ms-settings:notifications' }
-
 const ASK: Record<Exclude<PermissionKind, 'notifications'>, string> = { mic: 'mic-auth', systemAudio: 'audio-auth', calendar: 'calendar-auth', accessibility: 'ax-auth' }
 
 /**
@@ -45,12 +41,7 @@ const ASK: Record<Exclude<PermissionKind, 'notifications'>, string> = { mic: 'mi
  */
 export function createPermissions(d: { helper: Helper; notifications(): Access | Promise<Access>; askNotifications(): Promise<Access>; open(url: string): void
   /** Accessibility was asked for once already (the Mac's prompt only shows the first time) */
-  axAsked?: () => boolean; setAxAsked?: () => void
-  /** the computer (default a Mac); Windows and Linux ask nothing (see offMac) */
-  platform?: string
-  /** Windows: the last recording said the mic is blocked (the recorder's no-mic) */
-  micBlocked?: () => boolean }) {
-  if (d.platform && d.platform !== 'darwin') return offMac(d.platform, d.open, d.micBlocked)
+  axAsked?: () => boolean; setAxAsked?: () => void }) {
   const status = async (): Promise<PermissionStatus> => {
     let raw: unknown = null
     try { raw = await d.helper(['permissions']) } catch { /* no helper: nothing known */ }
@@ -74,22 +65,3 @@ export function createPermissions(d: { helper: Helper; notifications(): Access |
   }
 }
 export type Permissions = ReturnType<typeof createPermissions>
-
-/**
- * Windows and Linux have no prompts to ask with: the mic, call audio and notifications are simply on. Windows can still
- * block desktop apps from the mic; the recorder finds that out when it starts (no-mic), and the mic reads as off until a
- * recording hears it again. Its Settings page opens from the hint. Calendar doesn't exist there; Linux reads call names
- * through AT-SPI and Windows through UI Automation, neither of which asks, so Accessibility is granted on both.
- */
-function offMac(platform: string, open: (url: string) => void, micBlocked?: () => boolean) {
-  const status = async (): Promise<PermissionStatus> =>
-    ({ mic: platform === 'win32' && micBlocked?.() ? 'denied' : 'granted', systemAudio: 'granted', calendar: 'unknown', notifications: 'granted', accessibility: 'granted' })
-  return {
-    status,
-    async request(kind: PermissionKind): Promise<Access> { return (await status())[kind] },
-    async openSettings(kind: PermissionKind) {
-      const url = platform === 'win32' ? WINDOWS_SETTINGS[kind] : undefined
-      if (url) open(url)
-    },
-  }
-}

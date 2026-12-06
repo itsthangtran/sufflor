@@ -20,7 +20,6 @@ import { MeetingRow } from '../components/MeetingRow'
 import { FolderChip } from '../components/FolderPicker'
 import { Agenda } from '../components/Agenda'
 import { MEETING_DRAG } from '../folders'
-import { command, keys, onMac } from '../keys'
 import { emptySelection, meetingSelection, meetingTargets, selectsMeeting } from '../meetingSelection'
 import { MeetingSelectionBar } from '../components/MeetingSelectionBar'
 import { peopleSummary, useMyName } from '../components/People'
@@ -42,7 +41,6 @@ export function Home({ open, openSearch, openFolder, agendaJump, searching }: { 
     toasts.add({ id: 'home-message', data: { testId: 'home-message' }, title: r.error === 'gone' ? t('That meeting is no longer on your calendar.') : t("Sufflor couldn't start the notes. Try again in a moment.") })
   }
   const [emptyActions, setEmptyActions] = useState<HTMLDivElement | null>(null)
-  const calendar = window.yogurt.capabilities.calendar
   const [agendaOpen, setAgendaOpen] = useState(readAgendaOpen)
   const [listReady, setListReady] = useState(false)
   useMeetingDateJump(agendaJump, past, listReady && !searching)
@@ -67,17 +65,17 @@ export function Home({ open, openSearch, openFolder, agendaJump, searching }: { 
     saveAgendaOpen(!agendaOpen)
   }
   const label = agendaOpen ? t('Hide Agenda') : t('Show Agenda')
-  return <div data-testid="home" className={calendar ? 'native-home' : 'native-home no-agenda'} data-agenda-open={calendar && agendaOpen} data-agenda-motion={agendaMotion}>
-    {calendar && toolbar && createPortal(<button ref={toggle} id="home-agenda-toggle" className="ghost-btn workspace-icon agenda-toggle no-drag"
-      aria-label={label} aria-expanded={agendaOpen} aria-controls="home-agenda" aria-keyshortcuts={onMac() ? 'Control+Meta+A' : 'Control+Shift+A'}
-      title={`${label} (${keys('⌃⌘A')})`} data-agenda-motion={agendaMotion} onClick={e => toggleAgenda(e.detail > 0)}>
+  return <div data-testid="home" className="native-home" data-agenda-open={agendaOpen} data-agenda-motion={agendaMotion}>
+    {toolbar && createPortal(<button ref={toggle} id="home-agenda-toggle" className="ghost-btn workspace-icon agenda-toggle no-drag"
+      aria-label={label} aria-expanded={agendaOpen} aria-controls="home-agenda" aria-keyshortcuts="Control+Meta+A"
+      title={`${label} (⌃⌘A)`} data-agenda-motion={agendaMotion} onClick={e => toggleAgenda(e.detail > 0)}>
       <SidebarToggle className="flex-none -scale-x-100 rtl:scale-x-100" size={16} aria-hidden="true" />
     </button>, toolbar)}
     <StartRecording testId="new-note" emptyActions={emptyActions} onGone={() => setCalendarRevision(revision => revision + 1)} />
     <div className="native-library" ref={past.setRoot} tabIndex={-1}>
       <div className="library-page-heading justify-between">
         <h1>{t('Your meetings')}</h1>
-        <button className="ghost-btn home-search" onClick={openSearch} aria-haspopup="dialog" title={`${t('Search meetings')} (${keys('⌘K')})`}>
+        <button className="ghost-btn home-search" onClick={openSearch} aria-haspopup="dialog" title={`${t('Search meetings')} (⌘K)`}>
           <Search size={16} aria-hidden="true" />{t('Search meetings')}
         </button>
       </div>
@@ -92,9 +90,9 @@ export function Home({ open, openSearch, openFolder, agendaJump, searching }: { 
           </LibraryEmpty>}
       </LoadingContent>
     </div>
-    {calendar && <div ref={panel} id="home-agenda" className="home-agenda-panel" inert={!agendaOpen}>
+    <div ref={panel} id="home-agenda" className="home-agenda-panel" inert={!agendaOpen}>
       {(agendaOpen || agendaMotion) && <Agenda revision={calendarRevision} recording={recording} onStart={start} onOpen={open} jumpTo={agendaJump} />}
-    </div>}
+    </div>
   </div>
 }
 
@@ -228,7 +226,7 @@ export function PastNotes({ cards, day, more, sentinel, onOpen, openFolder, show
   }, [cards, day, lang])
   return <section ref={list} aria-label={t('Saved meetings')} data-selecting={selected.length > 0} onKeyDown={e => {
     if (!list.current?.contains(e.target as Node) || (e.target as HTMLElement).closest('input,textarea,[contenteditable=true],[role="menu"]')) return
-    if (command(e) && e.key.toLowerCase() === 'a' && !e.altKey && !e.shiftKey) { e.preventDefault(); select({ type: 'all', visible }) }
+    if (e.metaKey && e.key.toLowerCase() === 'a' && !e.altKey && !e.shiftKey) { e.preventDefault(); select({ type: 'all', visible }) }
     else if (e.key === 'Escape') { e.preventDefault(); select({ type: 'clear' }) }
   }}>
     {days.map((group) => <div className="native-meeting-day" key={group.key}>
@@ -236,7 +234,7 @@ export function PastNotes({ cards, day, more, sentinel, onOpen, openFolder, show
       <ul>{group.cards.map((meeting) => loading ? <li className="native-meeting-row" key={meeting.id}><PastCard c={meeting} onOpen={onOpen} me="" showFolders={showFolders} loading /></li> : <MeetingRow key={meeting.id} id={meeting.id} recording={meeting.state === 'recording'} paused={!!meeting.paused} selected={selected.includes(meeting.id)} targets={meetingTargets(selected, meeting.id)} memberships={memberships} busy={busy}
         onSelect={() => select({ type: 'select', id: meeting.id, visible })} onTrash={ids => void trash(ids)}
         onClick={e => {
-          if (selectsMeeting(selected.length, command(e), e.shiftKey)) {
+          if (selectsMeeting(selected.length, e.metaKey, e.shiftKey)) {
             e.preventDefault(); e.stopPropagation(); select({ type: e.shiftKey ? 'range' : 'toggle', id: meeting.id, visible })
           }
         }}>

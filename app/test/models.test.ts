@@ -39,9 +39,9 @@ describe('downloaded models', () => {
     expect(existsSync(m.path)).toBe(true)
     expect(r.storage.list().models).toHaveLength(1)
   })
-  it('protects selected, fallback, language detection, embedding and still-loaded notes models', () => {
-    const installed: Installed = { asr: 'a', asrMulti: 'b', smallerAsr: ['c'], parakeet: 'd', lid: 'e', llm: 'f', recommendedLlm: 'g', embed: 'h' }
-    expect(modelsInUse(installed, 'old')).toEqual(['a', 'b', 'd', 'e', 'c', 'f', 'g', 'h', 'old'])
+  it('protects selected speech, language detection, embedding and still-loaded notes models', () => {
+    const installed: Installed = { asr: 'a', parakeet: 'd', lid: 'e', llm: 'f', recommendedLlm: 'g', embed: 'h' }
+    expect(modelsInUse(installed, 'old')).toEqual(['a', 'd', 'e', 'f', 'g', 'h', 'old'])
     expect(modelsInUse(undefined, 'old')).toEqual(['old'])
     const r = rig(), m = r.install()
     expect(r.storage.list().models[0].blocked).toBeUndefined()
@@ -73,7 +73,7 @@ describe('downloaded models', () => {
   })
   it('never accepts paths from IPC or follows directory and marker symlinks', () => {
     const r = rig(), outside = temp(); writeFileSync(join(outside, 'keep.gguf'), 'keep')
-    symlinkSync(outside, join(r.dir, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(outside, join(r.dir, 'linked'))
     const m = modelFiles(catalog)[0]; r.put(m.file, 'model')
     symlinkSync(join(outside, 'keep.gguf'), join(r.dir, m.file + '.ok'))
     for (const id of ['../keep.gguf', join(outside, 'keep.gguf'), null, {}, 1]) expect(r.storage.remove(id)).toBe('missing')
@@ -83,7 +83,7 @@ describe('downloaded models', () => {
   })
 })
 
-const hardware: Hardware = { os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1 Max', totalRamGB: 32, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1 Max', vramGB: 24 } }
+const hardware: Hardware = { os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1 Max', totalRamGB: 32, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1 Max', vramGB: 0 } }
 it('keeps setup downloads protected through verification and selected models protected while idle', async () => {
   const dir = temp(), inner = fakeDownloadDeps({ stepMs: 0 })
   let setup: SetupController, downloads = 0, verifications = 0
@@ -141,22 +141,15 @@ it('explains why Parakeet and the small Whisper are both kept before a larger Wh
   expect(purposeOf(parakeet, installed)).toBe('Transcribes English and 24 other languages.')
   expect(purposeOf(base, installed)).toBe('Detects the language and transcribes when Parakeet can’t.')
 })
-it('separates language detection, other languages and a smaller speed fallback', () => {
-  const installed = { asr: turbo, parakeet, lid: base, smallerAsr: [small, base] }
+it('separates language detection from Whisper fallback transcription', () => {
+  const installed = { asr: turbo, parakeet, lid: base }
   expect(purposeOf(base, installed)).toBe('Detects the spoken language for transcription.')
   expect(purposeOf(turbo, installed)).toBe('Transcribes languages Parakeet doesn’t cover and takes over if needed.')
-  expect(purposeOf(small, installed)).toBe('Takes over if a larger transcription model is too slow.')
+  expect(purposeOf(small, installed)).toBe('A transcription model Sufflor isn’t using.')
 })
-it('explains the English and after-meeting language models on a slower computer', () => {
-  const installed = { asr: base, asrMulti: small, smallerAsr: [base] }
-  expect(purposeOf(base, installed)).toBe('Transcribes English.')
-  expect(purposeOf(small, installed)).toBe('Transcribes other languages after the meeting.')
-  expect(purposeOf(turbo, installed)).toBe('A transcription model Sufflor isn’t using.')
-})
-it('describes Whisper alone accurately, including deferred transcription and disabled Parakeet', () => {
+it('describes Whisper alone and with Parakeet disabled', () => {
   expect(purposeOf(turbo)).toBe('Transcribes your meetings.')
   expect(purposeOf(turbo, { asr: turbo })).toBe('Transcribes your meetings.')
-  expect(purposeOf(turbo, { asr: turbo, asrAfterMeeting: true })).toBe('Transcribes recordings after the meeting.')
   expect(purposeOf(turbo, { asr: turbo, parakeet, lid: base }, true)).toBe('Transcribes your meetings.')
   expect(purposeOf(base, { asr: turbo, parakeet, lid: base }, true)).toBe('Detects the spoken language for transcription.')
 })

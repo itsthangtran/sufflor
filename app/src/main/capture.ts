@@ -12,7 +12,7 @@ import { micIsOff, type MicState } from '../shared/types'
 import { helperFile } from '../shared/platform'
 
 /**
- * Recording a meeting: yogurt-audio writes me.m4a and them.m4a (Windows and Linux: me.ogg and them.ogg, Ogg Opus) into the meeting's folder and streams
+ * Recording a meeting: yogurt-audio writes me.m4a and them.m4a into the meeting's folder and streams
  * 16 kHz mono audio for transcription, sound levels and warnings on stdout.
  * Each message is a JSON line; a pcm line is followed by n float32 samples (little-endian).
  */
@@ -186,7 +186,7 @@ export class Capture extends EventEmitter {
 }
 
 export function audioHelperPath(): string {
-  const file = helperFile('audio', process.platform)
+  const file = helperFile('audio')
   const candidates = [
     process.resourcesPath && join(process.resourcesPath, 'bin', file),
     join(__dirname, '../../resources/bin', file),
@@ -210,8 +210,7 @@ export const captureArgs = (dir: string, o?: CaptureOpts): string[] =>
 export function startCapture(meetingDir: string, o?: CaptureOpts): Capture {
   mkdirSync(meetingDir, { recursive: true })
   if (isFake()) return new Capture(fakeCaptureProc(meetingDir, o?.startMs ?? 0, { speech: !!o?.speech, part: o?.part, mic: o?.mic, micMuted: o?.micMuted }), { startMs: o?.startMs })
-  // straight from Sufflor, never through a shell: Windows leaves the helper's parent's process tree (Sufflor) out of the call audio
-  const child = spawn(audioHelperPath(), captureArgs(meetingDir, o), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const child = spawn(audioHelperPath(), captureArgs(meetingDir, o), { stdio: ['pipe', 'pipe', 'pipe'] })
   child.stderr.on('data', (d: Buffer) => console.error('yogurt-audio:', d.toString().trim()))
   // a missing or broken helper is a crash, not an exception in the main process
   child.on('error', (e) => { console.error('yogurt-audio failed to start', e); child.emit('exit', null, null) })
@@ -222,7 +221,7 @@ export function startCapture(meetingDir: string, o?: CaptureOpts): Capture {
 export function joinParts(meetingDir: string): Promise<void> {
   if (isFake()) { joinFakeParts(meetingDir); return Promise.resolve() }
   return new Promise((resolve, reject) => {
-    const child = spawn(audioHelperPath(), ['join', '--dir', meetingDir], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+    const child = spawn(audioHelperPath(), ['join', '--dir', meetingDir], { stdio: ['ignore', 'ignore', 'pipe'] })
     child.stderr.on('data', (d: Buffer) => console.error('yogurt-audio join:', d.toString().trim()))
     child.on('error', reject)
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`yogurt-audio join exited with ${code}`))))
@@ -234,7 +233,7 @@ export async function prepareAppend(meetingDir: string): Promise<{ part: number;
   mkdirSync(meetingDir, { recursive: true })
   await joinParts(meetingDir)
   const durationMs = isFake() ? fakeAudioDuration(meetingDir) : await new Promise<number>((resolve, reject) => {
-    execFile(audioHelperPath(), ['inspect', '--dir', meetingDir], { timeout: 15_000, maxBuffer: 16_384, windowsHide: true }, (error, stdout) => {
+    execFile(audioHelperPath(), ['inspect', '--dir', meetingDir], { timeout: 15_000, maxBuffer: 16_384 }, (error, stdout) => {
       if (error) { reject(error); return }
       try {
         const value = JSON.parse(stdout).durationMs

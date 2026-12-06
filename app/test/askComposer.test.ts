@@ -98,7 +98,7 @@ it('keeps the latest recording event when a slower initial read arrives', async 
 
 it.each([true, false])('keeps a blocked field focusable and preserves the draft through recording stop (panel %s)', panel => {
   const ask = vi.fn(), draft = vi.fn()
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { os: 'darwin', conversations: { ask, draft } } })
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { conversations: { ask, draft } } })
   const initial: ConversationView = { askBeta: true, id: 'draft', title: '', chips: [], draft: 'Keep this question', draftChips: [], firstChips: null,
     turns: [], waitsForMeeting: true, waitsForModel: false }
   const ui = createElement(AskConversation, { id: initial.id, initial, panel, home: !panel, onSelect() {}, onDeleted() {}, onSource() {} })
@@ -119,17 +119,15 @@ it.each([true, false])('keeps a blocked field focusable and preserves the draft 
   expect(unlocked).not.toMatch(/data-testid="chat(?:-page)?-send"[^>]*disabled=/)
 })
 
-it.each([['darwin', true, true], ['darwin', false, false], ['win32', true, false], ['linux', true, false]] as const)(
-  'uses the conversation wait while the first recording snapshot is pending (%s, wait %s)', (os, waitsForMeeting, locked) => {
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), yogurt: { os } })
-    const initial: ConversationView = { askBeta: true, id: 'call', title: '', chips: [], draft: '', draftChips: [], firstChips: null,
-      turns: [], waitsForMeeting, waitsForModel: false }
-    const ui = createElement(AskConversation, { id: initial.id, initial, panel: true, recording: true, onSelect() {}, onDeleted() {}, onSource() {} })
-    const input = renderToStaticMarkup(ui).match(/<textarea[^>]*>/)![0]
-    expect(input.includes('aria-disabled="true"')).toBe(locked)
-    expect(input.includes('readOnly=""')).toBe(locked)
-  })
-
+it.each([true, false])('uses the conversation wait while the first recording snapshot is pending (wait %s)', waitsForMeeting => {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+  const initial: ConversationView = { askBeta: true, id: 'call', title: '', chips: [], draft: '', draftChips: [], firstChips: null,
+    turns: [], waitsForMeeting, waitsForModel: false }
+  const ui = createElement(AskConversation, { id: initial.id, initial, panel: true, recording: true, onSelect() {}, onDeleted() {}, onSource() {} })
+  const input = renderToStaticMarkup(ui).match(/<textarea[^>]*>/)![0]
+  expect(input.includes('aria-disabled="true"')).toBe(waitsForMeeting)
+  expect(input.includes('readOnly=""')).toBe(waitsForMeeting)
+})
 
 it.each([false, true])('keeps a truthful writing label until generation settles (panel %s)', panel => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })

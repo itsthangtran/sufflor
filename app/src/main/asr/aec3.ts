@@ -2,9 +2,8 @@ import WebRtcAec3 from '@ennuicastr/webrtcaec3.js'
 import { FRAME, type Canceller } from './aec'
 
 /**
- * WebRTC's echo canceller (AEC3, the one Chrome, PulseAudio and PipeWire use), built for WebAssembly
- * (@ennuicastr/webrtcaec3.js, BSD; pinned in package.json, checked by the lockfile's hash). It runs inside Sufflor the
- * same way on Mac, Windows and Linux, on the 16 kHz audio going to whisper: about 2% of one core.
+ * WebRTC's echo canceller (AEC3), built for WebAssembly (@ennuicastr/webrtcaec3.js, BSD; pinned in the lockfile).
+ * It processes the 16 kHz audio going to Whisper at about 2% of one core.
  * Loaded once (a few tens of ms); until then, or if it can't load, the mic goes to whisper as it is.
  */
 let mod: WebRtcAec3.WebRtcAec3 | null = null

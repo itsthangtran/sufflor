@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openStore, type Meeting, type Store } from '../src/main/store'
@@ -84,17 +84,16 @@ function setup(o: { app?: string | null; attendees?: Meeting['attendees']; micPi
 const wait = () => new Promise((r) => setTimeout(r, 10))
 
 describe('watchIds: only the call app the meeting is in', () => {
-  it('maps the detected app to its ids (bundle ids on a Mac, program names and Flatpak ids on Linux); no app known: every call app (the first with a call is read)', () => {
-    expect(watchIds('Zoom')).toEqual(['us.zoom.xos', 'zoom', 'us.zoom.Zoom', 'zoom.exe'])
-    expect(watchIds('Teams')).toEqual(['com.microsoft.teams2', 'com.microsoft.teams', 'teams-for-linux', 'com.github.IsmaelMartinez.teams_for_linux', 'ms-teams.exe', 'teams.exe'])
+  it('maps apps to bundle IDs and watches all supported apps when none is known', () => {
+    expect(watchIds('Zoom')).toEqual(['us.zoom.xos'])
+    expect(watchIds('Teams')).toEqual(['com.microsoft.teams2', 'com.microsoft.teams'])
     expect(watchIds('Webex')).toEqual(['Cisco-Systems.Spark', 'com.cisco.webexmeetingsapp'])
-    expect(watchIds('Chrome')).toEqual(['com.google.Chrome', 'chrome', 'google-chrome', 'chrome.exe'])
-    expect(watchIds('Edge')).toContain('msedge.exe')
+    expect(watchIds('Chrome')).toEqual(['com.google.Chrome'])
+    expect(watchIds('Edge')).toContain('com.microsoft.edgemac')
     expect(watchIds('Safari')).toEqual(['com.apple.Safari'])
     expect(watchIds('FaceTime')).toEqual([])
     expect(watchIds(null)).toContain('us.zoom.xos')
     expect(watchIds(null)).toContain('org.mozilla.firefox')
-    expect(watchIds(null)).toContain('teams-for-linux')
     // Ardia, a Chromium browser on the Mac (#123): a hand-started recording reads its Meet tab too
     expect(watchIds('Ardia')).toEqual(['com.ardia.browser'])
     expect(watchIds(null)).toContain('com.ardia.browser')
@@ -147,23 +146,22 @@ describe('Webex accessibility roster', () => {
 })
 
 describe('hookCallNames', () => {
-  // #83 (Windows): Teams in Chrome was read with the Meet reader, and the Teams desktop app's readings were dropped
-  const teamsTree = (): AxNode => ({ r: 'frame', k: [
-    { r: 'section', t: 'Dana Smith, speaking' },
-    { r: 'tree', t: 'Participants', k: [{ r: 'tree item', t: 'Dana Smith, unmuted' }, { r: 'tree item', t: 'Ann Lee, muted' }, { r: 'tree item', t: 'Alex Morgan (You)' }] },
+  const teamsTree = (): AxNode => ({ r: 'AXWindow', k: [
+    { r: 'AXGroup', t: 'Dana Smith, speaking' },
+    { r: 'AXOutline', t: 'Participants', k: [{ r: 'AXRow', t: 'Dana Smith, unmuted' }, { r: 'AXRow', t: 'Ann Lee, muted' }, { r: 'AXRow', t: 'Alex Morgan (You)' }] },
   ] })
   it('Teams in a browser tab is read as Teams, not Meet', () => {
     const s = setup({ app: 'Chrome' })
     s.start()
-    s.emit({ t: 1_000_000, app: 'chrome.exe', windows: [{ title: 'Weekly sync | Microsoft Teams - Google Chrome', tree: teamsTree() }] })
-    expect(s.logs.some((l) => l.startsWith('call names: reading chrome.exe (teams)'))).toBe(true)
+    s.emit({ t: 1_000_000, app: 'com.google.Chrome', windows: [{ title: 'Weekly sync | Microsoft Teams - Google Chrome', tree: teamsTree() }] })
+    expect(s.logs.some((l) => l.startsWith('call names: reading com.google.Chrome (teams)'))).toBe(true)
     expect(s.logs).toContain('call names: teams talking 1 of 3, me known')
   })
   it('a Teams call whose window comes from a program not on the list (its web view) is still read as Teams, and the log names it', () => {
     const s = setup({ app: 'Teams' })
     s.start()
-    s.emit({ t: 1_000_000, app: 'msedgewebview2.exe', windows: [{ title: 'Meeting | Microsoft Teams', tree: teamsTree() }] })
-    expect(s.logs.some((l) => l.startsWith('call names: reading msedgewebview2.exe (teams)'))).toBe(true)
+    s.emit({ t: 1_000_000, app: 'com.microsoft.teams.webview', windows: [{ title: 'Meeting | Microsoft Teams', tree: teamsTree() }] })
+    expect(s.logs.some((l) => l.startsWith('call names: reading com.microsoft.teams.webview (teams)'))).toBe(true)
     expect(s.logs).toContain('call names: teams talking 1 of 3, me known')
   })
 
@@ -249,7 +247,7 @@ describe('hookCallNames', () => {
   it('reads the meeting\'s app while it records, and a line of the other side gets the name talking then', () => {
     const s = setup()
     s.start()
-    expect(s.watched).toEqual([['us.zoom.xos', 'zoom', 'us.zoom.Zoom', 'zoom.exe']])
+    expect(s.watched).toEqual([['us.zoom.xos']])
     // meeting time 0 was heard at 1_005_000 (the 100 ms of audio arrived 100 ms after it started)
     s.audio(0, 1_005_100)
     for (let t = 1_006_000; t < 1_014_000; t += 500) s.emit(zoomLine(t, ['Alex Morgan', 'Dana Smith', 'Ann Lee'], t < 1_010_000 ? 'Dana Smith' : 'Ann Lee'))
@@ -314,11 +312,11 @@ describe('hookCallNames', () => {
       { meetingId: s.m.id, track: 'them', startMs: 1000, endMs: 3000, text: 'Hallo.', speaker: null },
       { meetingId: s.m.id, track: 'them', startMs: 6000, endMs: 9000, text: 'Bis dann.', speaker: null },
     ])
-    const tree: AxNode = { r: 'frame', k: [
-      { r: 'push button', i: 'hold-button', t: 'Halten' }, { r: 'push button', i: 'hangup-button', t: 'Auflegen' },
-      { r: 'menu item', t: 'Anna Becker', k: [{ r: 'label', t: 'Anna Becker' }] },
+    const tree: AxNode = { r: 'AXWindow', k: [
+      { r: 'AXButton', i: 'hold-button', t: 'Halten' }, { r: 'AXButton', i: 'hangup-button', t: 'Auflegen' },
+      { r: 'AXMenuItem', t: 'Anna Becker', k: [{ r: 'AXStaticText', t: 'Anna Becker' }] },
     ] }
-    for (let t = 1_000_000; t < 1_011_000; t += 500) s.emit({ t, app: 'ms-teams.exe', windows: [{ title: 'Anna Becker | Microsoft Teams', tree }] })
+    for (let t = 1_000_000; t < 1_011_000; t += 500) s.emit({ t, app: 'com.microsoft.teams2', windows: [{ title: 'Anna Becker | Microsoft Teams', tree }] })
     s.stop(); s.transcribed()
     await s.hook.finished(s.m.id)
     expect(s.store.segments(s.m.id).map((x) => x.speaker)).toEqual(['Anna Becker', 'Anna Becker'])
@@ -328,8 +326,8 @@ describe('hookCallNames', () => {
     const s = setup({ app: 'Teams' })
     s.start()
     s.audio(0, 1_000_100)
-    const tile = (name: string, muted: boolean): AxNode => ({ r: 'menu item', t: `${name}, Weekly, ${muted ? 'stummgeschaltet, ' : ''}Kontextmenü ist verfügbar`, k: [{ r: 'label', t: name }] })
-    const line = (t: number, tiles: AxNode[]): WatchLine => ({ t, app: 'ms-teams.exe', windows: [{ title: 'Weekly | Microsoft Teams', tree: { r: 'frame', k: [{ r: 'push button', i: 'hangup-button', t: 'Verlassen' }, ...tiles] } }] })
+    const tile = (name: string, muted: boolean): AxNode => ({ r: 'AXMenuItem', t: `${name}, Weekly, ${muted ? 'stummgeschaltet, ' : ''}Kontextmenü ist verfügbar`, k: [{ r: 'AXStaticText', t: name }] })
+    const line = (t: number, tiles: AxNode[]): WatchLine => ({ t, app: 'com.microsoft.teams2', windows: [{ title: 'Weekly | Microsoft Teams', tree: { r: 'AXWindow', k: [{ r: 'AXButton', i: 'hangup-button', t: 'Verlassen' }, ...tiles] } }] })
     for (let t = 1_000_000; t < 1_005_000; t += 500) s.emit(line(t, [tile('Anna Becker', true), tile('Jonas Weber', true), tile('Lena Hoffmann', false)]))
     for (let t = 1_005_000; t < 1_010_000; t += 500) s.emit(line(t, [tile('Anna Becker', true), tile('Jonas Weber', false)]))
     expect(s.hook.nameFor(s.m.id, 1000, 3000)).toBe('Lena Hoffmann')
@@ -353,7 +351,7 @@ describe('hookCallNames', () => {
   it('after the call app is known, the first reading says what it found again, even when it is what the last one said (#83: 38 minutes with no line)', () => {
     const s = setup({ app: null })
     s.start()
-    const empty: WatchLine = { t: 1_000_000, app: 'ms-teams.exe', windows: [{ title: 'Sync | Microsoft Teams', tree: { r: 'frame', k: [{ r: 'push button', i: 'hangup-button', t: 'Leave' }] } }] }
+    const empty: WatchLine = { t: 1_000_000, app: 'com.microsoft.teams2', windows: [{ title: 'Sync | Microsoft Teams', tree: { r: 'AXWindow', k: [{ r: 'AXButton', i: 'hangup-button', t: 'Leave' }] } }] }
     s.emit(empty)
     s.bind('Teams')
     s.emit({ ...empty, t: 1_001_000 })
@@ -365,9 +363,9 @@ describe('hookCallNames', () => {
     s.start()
     s.audio(0, 1_000_100)
     s.store.addSegments([{ meetingId: s.m.id, track: 'them', startMs: 1000, endMs: 3000, text: 'Hi.', speaker: null }])
-    const tile = (name: string, label: string): AxNode => ({ r: 'menu item', t: `${name}, video is on, Weekly, Context menu is available`, k: [{ r: 'label', t: label }] })
-    const tree: AxNode = { r: 'frame', k: [{ r: 'push button', i: 'hangup-button', t: 'Leave' }, tile('Alex Morgan', '(You)'), tile('Dana Smith', 'DS')] }
-    for (let t = 1_000_000; t < 1_005_000; t += 500) s.emit({ t, app: 'ms-teams.exe', windows: [{ title: 'Weekly | Microsoft Teams', tree }] })
+    const tile = (name: string, label: string): AxNode => ({ r: 'AXMenuItem', t: `${name}, video is on, Weekly, Context menu is available`, k: [{ r: 'AXStaticText', t: label }] })
+    const tree: AxNode = { r: 'AXWindow', k: [{ r: 'AXButton', i: 'hangup-button', t: 'Leave' }, tile('Alex Morgan', '(You)'), tile('Dana Smith', 'DS')] }
+    for (let t = 1_000_000; t < 1_005_000; t += 500) s.emit({ t, app: 'com.microsoft.teams2', windows: [{ title: 'Weekly | Microsoft Teams', tree }] })
     s.stop(); s.transcribed()
     await s.hook.finished(s.m.id)
     expect(s.store.segments(s.m.id).map((x) => x.speaker)).toEqual(['Dana Smith'])
@@ -660,17 +658,6 @@ describe('hookCallNames', () => {
   })
 })
 
-// #auto-end: Christian's Zoom call (Nov 23) never stopped by itself. A call window seen and then gone is a second sign the
-// call ended, beside the mic, which Zoom can keep after a meeting.
-describe('auto end by the call window on Windows (#83)', () => {
-  it("ends a call on Windows too once its window is gone: the Windows reader says when the window is only minimised or on another desktop", () => {
-    const main = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8')
-    expect(main).toMatch(/process\.platform === 'darwin' \|\| process\.platform === 'win32'\) callWindowOf = /)
-    const rust = readFileSync(join(__dirname, '../native/yogurt-system/src/wincalls.rs'), 'utf8')
-    expect(rust).toContain('Look::Hidden => return json!({ "t": t, "error": "no-call-window", "hidden": true })')
-  })
-})
-
 describe('callWindow: the call window seen, then gone', () => {
   const gone = (t: number, extra: Partial<WatchLine> = {}): WatchLine => ({ t, app: 'us.zoom.xos', error: 'no-call-window', ...extra })
   it('a Zoom meeting window with people that goes away counts how long it has been gone, and says so in the log', () => {
@@ -689,7 +676,7 @@ describe('callWindow: the call window seen, then gone', () => {
   it('a Teams call whose window (its Leave button) goes away is gone the same way', () => {
     const s = setup({ app: 'Teams' })
     s.start()
-    const tree: AxNode = { r: 'frame', k: [{ r: 'section', t: 'Dana Smith, speaking' }, { r: 'tree', t: 'Participants', k: [{ r: 'tree item', t: 'Dana Smith, unmuted' }, { r: 'tree item', t: 'Alex Morgan (You)' }] }] }
+    const tree: AxNode = { r: 'AXWindow', k: [{ r: 'AXGroup', t: 'Dana Smith, speaking' }, { r: 'AXOutline', t: 'Participants', k: [{ r: 'AXRow', t: 'Dana Smith, unmuted' }, { r: 'AXRow', t: 'Alex Morgan (You)' }] }] }
     s.at(1_000_000); s.emit({ t: 1_000_000, app: 'com.microsoft.teams2', windows: [{ title: 'Meeting | Microsoft Teams', tree }] })
     for (let t = 1_000_500; t <= 1_008_500; t += 500) { s.at(t); s.emit({ t, app: 'com.microsoft.teams2', error: 'no-call-window' }) }
     expect(s.hook.callWindow(s.m.id)?.goneMs).toBe(8_000)
@@ -698,7 +685,7 @@ describe('callWindow: the call window seen, then gone', () => {
   // #138 11-25: Teams' poor-network suggestion covered the page for 10 s; Chromium then shows only the popup, so no Leave
   // button is found. The window kept its call title and Teams kept the mic: that is the call hidden, not ended.
   const popup = 'no-call-window (search unavailable (-25213); walk saw the whole window, no page in it | search unavailable (-25213); page shows only a popup; page search saw buttons, none a call control; walk saw the whole window)'
-  const teamsCall = (t: number): WatchLine => ({ t, app: 'com.microsoft.teams2', windows: [{ title: 'Weekly review | Microsoft Teams', tree: { r: 'frame', k: [{ r: 'section', t: 'Dana Smith, speaking' }, { r: 'tree', t: 'Participants', k: [{ r: 'tree item', t: 'Dana Smith, unmuted' }, { r: 'tree item', t: 'Alex Morgan (You)' }] }] } }] })
+  const teamsCall = (t: number): WatchLine => ({ t, app: 'com.microsoft.teams2', windows: [{ title: 'Weekly review | Microsoft Teams', tree: { r: 'AXWindow', k: [{ r: 'AXGroup', t: 'Dana Smith, speaking' }, { r: 'AXOutline', t: 'Participants', k: [{ r: 'AXRow', t: 'Dana Smith, unmuted' }, { r: 'AXRow', t: 'Alex Morgan (You)' }] }] } }] })
   it('a Teams popup covering the call while Teams holds the mic is the window hidden, not gone', () => {
     const s = setup({ app: 'Teams' })
     s.start(); s.setMic('Teams', [701])

@@ -33,7 +33,7 @@ describe('the person quitting Sufflor keeps AI apps from starting it again (#147
     expect(marked()).toBe(false)
   })
   it('is cleared by any start but an AI app’s', () => {
-    for (const reason of ['user', 'login', 'update'] as const) {
+    for (const reason of ['user', 'login'] as const) {
       quitByUser(); quitting(dir); resetQuitByUser()
       expect(started(dir, reason)).toBe(false)
       expect(marked()).toBe(false)
@@ -46,26 +46,24 @@ describe('the person quitting Sufflor keeps AI apps from starting it again (#147
     rmSync(join(dir, QUIT_MARKER))
     expect(started(dir, 'ai-app')).toBe(false)
   })
-  it('is what both yogurt-mcp helpers look for, with the same words', () => {
-    for (const f of ['native/yogurt-mcp-relay/src/main.rs', 'native/yogurt-mcp/main.swift']) {
-      const src = readFileSync(join(__dirname, '..', f), 'utf8')
-      expect(src).toContain(`"${QUIT_MARKER}"`)
-      expect(src).toContain(`"${CLOSED}"`)
-    }
+  it('is what the Swift yogurt-mcp helper looks for, with the same words', () => {
+    const src = readFileSync(join(__dirname, '../native/yogurt-mcp/main.swift'), 'utf8')
+    expect(src).toContain(`"${QUIT_MARKER}"`)
+    expect(src).toContain(`"${CLOSED}"`)
   })
 })
 
 describe('quitting during a recording', () => {
   beforeEach(() => { app.quit = quit; quit.mockReset() })
 
-  it.each(['darwin', 'win32', 'linux'] as const)('asks by recording state and quit source on %s', async os => {
+  it('asks by recording state and quit source', async () => {
     const store = openStore(':memory:')
     initMeetings(store)
     const confirm = vi.fn(async (_signal: AbortSignal) => false)
-    const wait = recordingQuitGuard(() => activeMeeting()?.id, confirm, os)
+    const wait = recordingQuitGuard(() => activeMeeting()?.id, confirm)
     const check = async (recording: boolean) => {
       expect(wait(true)).toBe(false) // OS shutdown, restart or logout.
-      expect(wait(false)).toBe(recording && os === 'darwin') // Native quit, including the Dock on Mac.
+      expect(wait(false)).toBe(recording) // Native quit, including the Dock.
       await nextTurn()
       confirm.mockClear()
       quit.mockImplementationOnce(() => expect(wait(false)).toBe(recording))
@@ -90,7 +88,7 @@ describe('quitting during a recording', () => {
   it('asks once, keeps recording on Cancel and continues shutdown once on confirmation', async () => {
     let choose!: (stop: boolean) => void
     const confirm = vi.fn(() => new Promise<boolean>(resolve => { choose = resolve }))
-    const wait = recordingQuitGuard(() => 'meeting', confirm, 'darwin')
+    const wait = recordingQuitGuard(() => 'meeting', confirm)
     const finish = vi.fn()
     quit.mockImplementation(() => { if (!wait(false)) finish() })
     quitByUser()

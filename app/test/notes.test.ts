@@ -21,7 +21,7 @@ const stopsOf = (s: { store: Store; m: Meeting; stopWith: (m: Meeting) => void }
 /** waits for what an assertion needs, up to 5 s: a fixed sleep was too short on a slow Windows runner */
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 10 })
 
-function setup(o: { source?: string; summaryLanguage?: () => string; me?: string; named?: () => Promise<void>; namesWaitMs?: number; voiced?: (id: string) => Promise<void>; reply?: string | ((prompt: string) => string); during?: () => void; load?: Promise<void>; title?: string; recording?: () => boolean; smallMac?: boolean; showLoading?: boolean } = {}) {
+function setup(o: { source?: string; summaryLanguage?: () => string; me?: string; named?: () => Promise<void>; namesWaitMs?: number; voiced?: (id: string) => Promise<void>; reply?: string | ((prompt: string) => string); during?: () => void; load?: Promise<void>; title?: string; recording?: () => boolean; smallMac?: boolean } = {}) {
   const d = mkdtempSync(join(tmpdir(), 'yogurt-notes-'))
   dirs.push(d)
   const store = openStore(join(d, 'yogurt.db'))
@@ -42,7 +42,7 @@ function setup(o: { source?: string; summaryLanguage?: () => string; me?: string
   }
   const queue = createQueue({ recording: o.recording ?? (() => false), smallMac: o.smallMac ?? false })
   const notes = hookNotes({
-    store, queue, model: { llm: async (signal) => { if (signal) signals.push(signal); await o.load; return llm }, needsLoad: () => true }, showLoading: o.showLoading,
+    store, queue, model: { llm: async (signal) => { if (signal) signals.push(signal); await o.load; return llm } },
     transcribed: () => transcript, named: o.named, namesWaitMs: o.namesWaitMs, voiced: o.voiced, language: () => 'spanish', summaryLanguage: o.summaryLanguage,
     onStop: (fn) => stops.push(fn), send: (v) => sent.push(v), changed: (id) => changed.push(id), peopleRewriteMs: 30, me: () => o.me ?? '',
   })
@@ -161,24 +161,15 @@ describe('hookNotes', () => {
     expect(s.prompts.every(prompt => !prompt.includes('Use a concise formal tone'))).toBe(true)
   })
 
-  it('off a Mac, a note waiting on the model to load says so; then it writes', async () => {
-    let release!: () => void
-    const load = new Promise<void>((resolve) => { release = resolve })
-    const s = setup({ load, showLoading: true })
-    s.stop(); s.transcribed()
-    await vi.waitFor(() => expect(s.sent.at(-1)).toMatchObject({ status: 'waiting', step: 'loading' }))
-    release(); await s.notes.written(s.m.id)
-    expect(s.sent.at(-1)).toMatchObject({ status: 'done' })
-    expect(s.sent.at(-1)?.step).toBeUndefined()
-  })
-
-  it('a Mac shows no loading step (as before)', async () => {
+  it('writes the summary after the notes model loads', async () => {
     let release!: () => void
     const load = new Promise<void>((resolve) => { release = resolve })
     const s = setup({ load })
-    s.stop(); s.transcribed(); await wait(20)
-    expect(s.sent.some((v) => v.step)).toBe(false)
+    s.stop(); s.transcribed()
+    await until(() => expect(s.signals).toHaveLength(1))
+    expect(s.sent.at(-1)?.status).toBe('waiting')
     release(); await s.notes.written(s.m.id)
+    expect(s.sent.at(-1)?.status).toBe('done')
   })
 
   it('resume cancels obsolete generation without replacing the prior summary and next Stop writes combined notes', async () => {

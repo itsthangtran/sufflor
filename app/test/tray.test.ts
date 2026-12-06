@@ -6,7 +6,6 @@ vi.mock('electron', () => ({
   systemPreferences: { getUserDefault: vi.fn(() => false) },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
   Menu: { buildFromTemplate: (items: unknown) => items },
-  nativeTheme: { get shouldUseDarkColors() { return false }, on: vi.fn(), off: vi.fn() },
   nativeImage: { createFromPath: (path: string) => ({ path, setTemplateImage: vi.fn() }) },
   Tray: class {
     on = vi.fn()
@@ -24,8 +23,7 @@ vi.mock('../src/main/capture', () => ({ recordingPaused: () => state.paused, onR
 const quitByUser = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/quitByUser', () => ({ quitByUser }))
 vi.mock('../src/shared/i18n', async original => ({ ...await original<typeof import('../src/shared/i18n')>(), onLanguage: (fn: () => void) => { state.language = fn } }))
-import { app, nativeTheme, powerMonitor, systemPreferences } from 'electron'
-const basename = (p: string) => p.split(/[\\/]/).at(-1)
+import { app, powerMonitor, systemPreferences } from 'electron'
 import { createTray } from '../src/main/tray'
 
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers() })
@@ -35,6 +33,7 @@ const actions = () => ({ open: vi.fn(), newNote: vi.fn(), stop: vi.fn(), pause: 
 it('creates by default, destroys immediately, and recreates with the current recording state', () => {
   const tray = createTray({ show: true, ...actions() })
   expect(state.trays).toHaveLength(1)
+  expect(state.trays[0].image.setTemplateImage).toHaveBeenCalledExactlyOnceWith(true)
   tray.setVisible(false)
   tray.setVisible(false)
   expect(state.trays[0].destroy).toHaveBeenCalledTimes(1)
@@ -134,56 +133,6 @@ it('records the event named in the menu and ignores a stale click after it disap
   expect(d.event).toHaveBeenCalledTimes(1)
 })
 
-it('Windows and Linux: a colour icon that turns to the recording one, the time in the tooltip, and a click opens Sufflor', () => {
-  const d = actions()
-  const tray = createTray({ show: true, os: 'win32', ...d })
-  const icon = state.trays[0]
-  expect(basename(icon.image.path)).toBe('tray-color.png')
-  expect(icon.image.setTemplateImage).not.toHaveBeenCalled()
-  ;(icon.on.mock.calls.find((c: any[]) => c[0] === 'click')![1] as () => void)()
-  expect(d.open).toHaveBeenCalledOnce()
-  state.meeting = { id: 'm1', title: 'Standup' }; state.change()
-  expect(basename(icon.setImage.mock.lastCall[0].path)).toBe('tray-recording.png')
-  expect(icon.setTitle).not.toHaveBeenCalled()
-  expect(icon.setToolTip).toHaveBeenLastCalledWith('● 12:03')
-  vi.advanceTimersByTime(1000)
-  expect(icon.setToolTip).toHaveBeenLastCalledWith('● 12:03')
-  state.paused = true; state.recording({ t: 'paused' })
-  expect(basename(icon.setImage.mock.lastCall[0].path)).toBe('tray-color.png')
-  expect(tray.accelerators()).toEqual({ 'Settings…': 'Ctrl+,' })
-})
-
-it.each(['linux', 'win32'])('updates the visible %s icon on appearance and recording changes', os => {
-  const theme = vi.mocked(nativeTheme)
-  const appearance = vi.spyOn(theme, 'shouldUseDarkColors', 'get')
-  appearance.mockReturnValue(true)
-  try {
-    const tray = createTray({ show: true, os, ...actions() })
-    const icon = state.trays[0]
-    const update = theme.on.mock.lastCall![1] as () => void
-    expect(basename(icon.image.path)).toBe('tray-color-dark.png')
-    state.meeting = { id: 'm1', title: 'Standup' }; state.change()
-    expect(basename(icon.setImage.mock.lastCall[0].path)).toBe('tray-recording-dark.png')
-    appearance.mockReturnValue(false); update()
-    expect(basename(icon.setImage.mock.lastCall[0].path)).toBe('tray-recording.png')
-    tray.setVisible(false)
-    appearance.mockReturnValue(true); update()
-    state.paused = true; tray.setVisible(true)
-    expect(basename(state.trays[1].image.path)).toBe('tray-color-dark.png')
-  } finally { appearance.mockRestore() }
-})
-
-it('Linux without a tray host (GNOME without its extension) says no icon is shown, so closing minimises', async () => {
-  const tray = createTray({ show: true, os: 'linux', host: async () => false, ...actions() })
-  expect(tray.shown()).toBe(true)
-  await vi.waitFor(() => expect(tray.shown()).toBe(false))
-  tray.setVisible(false)
-  const mac = createTray({ show: true, ...actions() })
-  expect(mac.shown()).toBe(true)
-  mac.setVisible(false)
-  expect(mac.shown()).toBe(false)
-})
-
 it('ticks on the wall minute, keeps the same native title between changes, and catches up on wake', async () => {
   const midnight = new Date(2026, 10, 10).getTime()
   vi.setSystemTime(midnight - 30_000)
@@ -213,15 +162,15 @@ it('ticks on the wall minute, keeps the same native title between changes, and c
   expect(title()).toBe('')
 })
 
-it.each(['darwin', 'linux', 'win32'])('%s applies the switch immediately and retains it across hiding or recreating the tray', async os => {
+it('applies the next meeting switch immediately and retains it across hiding or recreating the tray', async () => {
   const at = new Date(2026, 10, 9, 10).getTime()
   vi.setSystemTime(at)
   const d = actions()
   d.events.mockResolvedValue([{ id: 'sync', title: 'Weekly sync', start: at + 1_800_000, end: at + 3_600_000, attendees: [], url: 'https://example.com' }])
-  const tray = createTray({ show: true, visible: false, showNextMeeting: false, os, ...d })
+  const tray = createTray({ show: true, visible: false, showNextMeeting: false, ...d })
   await tray.refreshCalendar()
   expect(state.trays).toHaveLength(0)
-  const text = () => state.trays.at(-1)[os === 'darwin' ? 'setTitle' : 'setToolTip'].mock.lastCall[0]
+  const text = () => state.trays.at(-1).setTitle.mock.lastCall[0]
   tray.setVisible(true)
   const idle = text()
   expect(idle).not.toContain('Weekly sync')
@@ -237,16 +186,16 @@ it.each(['darwin', 'linux', 'win32'])('%s applies the switch immediately and ret
   expect(text()).toBe(idle)
   tray.setShowNextMeeting(true)
   state.meeting = { id: 'recording', title: 'Notes' }; state.change()
-  expect(text()).toBe(os === 'darwin' ? '12:03' : '● 12:03')
+  expect(text()).toBe('12:03')
   tray.setShowNextMeeting(false)
   state.paused = true; state.recording({ t: 'paused' })
-  const writes = state.trays.at(-1)[os === 'darwin' ? 'setTitle' : 'setToolTip']
+  const writes = state.trays.at(-1).setTitle
   expect(text()).toBe('Paused')
   writes.mockClear()
   await vi.advanceTimersByTimeAsync(3000)
   expect(writes).not.toHaveBeenCalled()
   state.paused = false; state.recording({ t: 'paused' })
-  expect(text()).toBe(os === 'darwin' ? '12:03' : '● 12:03')
+  expect(text()).toBe('12:03')
   state.meeting = null; state.change()
   expect(text()).toBe(idle)
   tray.setShowNextMeeting(true)
@@ -301,12 +250,10 @@ it('uses the system region for a dated event and honors the Mac clock override',
     await tray.refreshCalendar()
     const text = () => state.trays[0].setTitle.mock.lastCall[0]
     expect(text()).toBe('Sync · 20 Nov 14:30')
-    if (process.platform === 'darwin') {
-      vi.mocked(systemPreferences.getUserDefault).mockImplementation(key => key === 'AppleICUForce24HourTime')
-      region.mockReturnValue('en-US')
-      await tray.refreshCalendar()
-      expect(text()).toBe('Sync · Nov 20 14:30')
-    }
+    vi.mocked(systemPreferences.getUserDefault).mockImplementation(key => key === 'AppleICUForce24HourTime')
+    region.mockReturnValue('en-US')
+    await tray.refreshCalendar()
+    expect(text()).toBe('Sync · Nov 20 14:30')
   } finally {
     region.mockReturnValue('en-US')
     vi.mocked(systemPreferences.getUserDefault).mockReset()

@@ -10,7 +10,6 @@ import { t } from '../../../shared/i18n'
 import { useDay } from '../dates'
 import { PastNotes, usePastNotes } from './Home'
 import { AddMeetingsDialog } from '../components/AddMeetingsDialog'
-import { keys, onMac } from '../keys'
 import { toasts } from '../components/TrashToast'
 import { StartRecording } from '../components/StartRecording'
 import { FolderContext } from '../agent/FolderContext'
@@ -46,7 +45,7 @@ export function Folder({ folder, open, onUploaded }: { folder: FolderRow; open: 
       <div className="library-page-heading flex-wrap">
         <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-3"><button className="folder-heading-icon" data-testid="folder-heading-icon" aria-label={t('Change icon')} title={t('Change icon')} onClick={() => setAppearance(true)} data-folder-color={folder.color}><FolderGlyph appearance={folder} size={24} /></button><FolderTitle folder={folder} /></div>
         <div className="flex flex-wrap items-center gap-2">
-          <button id="folder-new-note" disabled={creating} aria-keyshortcuts={onMac() ? 'Meta+N' : 'Control+N'} title={`${t('New note')} (${keys('⌘N')})`} className="workspace-button" onClick={() => void newNote()}>{t('New note')}</button>
+          <button id="folder-new-note" disabled={creating} aria-keyshortcuts="Meta+N" title={`${t('New note')} (⌘N)`} className="workspace-button" onClick={() => void newNote()}>{t('New note')}</button>
           <button ref={headerAdd} aria-haspopup="dialog" className="workspace-button" onClick={e => add(e.currentTarget)}><Plus size={14} aria-hidden="true" />{t('Add meetings')}</button>
           <button data-testid="folder-agent-context-open" className="workspace-button" onClick={() => setContext(true)}>{t('Agent context')}</button>
         </div>

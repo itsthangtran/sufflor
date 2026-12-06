@@ -27,27 +27,20 @@ function CalendarDisclosure({ id, open, children }: { id: string; open: boolean;
 let expanded = false
 
 export function CalendarSettings({ connect = false, access, onAccessChanged }: { connect?: boolean; access?: Access; onAccessChanged?(): void } = {}) {
-  // Windows and Linux: calendars are pasted calendar links, connected and removed here (and in the first run)
-  const link = !!globalThis.window?.yogurt?.capabilities?.calendarLink
   const [view, setView] = useState<Awaited<ReturnType<typeof window.yogurt.calendar.list>>>()
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(new Set<string>())
   const pending = useRef(new Set<string>())
   const [error, setError] = useState(false)
-  const [open, setOpen] = useState(expanded || link)
-  const [form, setForm] = useState<'closed' | 'automatic' | 'requested'>('closed')
-  const adding = form !== 'closed'
+  const [open, setOpen] = useState(expanded)
+  const [adding, setAdding] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null), restoreFocus = useRef(false)
-  const closeForm = () => { restoreFocus.current = true; setForm('closed') }
+  const closeForm = () => { restoreFocus.current = true; setAdding(false) }
   useEffect(() => {
     if (!adding && !busy && restoreFocus.current) { restoreFocus.current = false; addButton.current?.focus({ preventScroll: true }) }
   }, [adding, busy])
   useEffect(() => {
-    // Offer the empty-state form without taking focus from navigation or a Settings deep link.
-    if (link && view && view.status !== 'error' && !view.calendars.length) setForm(current => current === 'closed' ? 'automatic' : current)
-  }, [link, view?.status, view?.calendars.length])
-  useEffect(() => {
-    if (connect) { setOpen(true); setForm('requested') }
+    if (connect) { setOpen(true); setAdding(true) }
   }, [connect])
   const reload = useCallback(() => {
     void window.yogurt.calendar.list().then(setView, () => setView({ status: 'error', calendars: [], hideEventsWithoutCallLink: false }))
@@ -86,8 +79,8 @@ export function CalendarSettings({ connect = false, access, onAccessChanged }: {
   }
   const summary = !view ? t('Loading calendars…')
     : view.status === 'error' ? t("Sufflor couldn't read your calendars.")
-    : view.status !== 'granted' ? (link ? t('Connect a calendar to see your meetings.') : t('Allow calendar access to choose your calendars.'))
-    : !view.calendars.length ? (link ? t('Connect a calendar to see your meetings.') : t('No calendars found on this Mac.'))
+    : view.status !== 'granted' ? t('Allow calendar access to choose your calendars.')
+    : !view.calendars.length ? t('No calendars found on this Mac.')
     : !selected.length ? t('No calendars selected.')
     : selected.length === 1 ? [selected[0].name, selected[0].source].filter(Boolean).join(' · ')
     : `${selected[0].name} ${moreItems(selected.length - 1)}`
@@ -95,9 +88,9 @@ export function CalendarSettings({ connect = false, access, onAccessChanged }: {
   return <section data-testid="calendar-settings">
     <h2 className="settings-section-heading">{t('Calendars')}</h2>
     <div className="settings-group settings-calendars">
-      {!link && <LoadingContent pending={!access}><ul><PermissionRow kind="calendar" status={access} onAsk={() => {
+      <LoadingContent pending={!access}><ul><PermissionRow kind="calendar" status={access} onAsk={() => {
         void window.yogurt.permissions.request('calendar').then(() => { reload(); onAccessChanged?.() })
-      }} /></ul></LoadingContent>}
+      }} /></ul></LoadingContent>
       <button type="button" data-testid="calendar-settings-toggle" aria-expanded={open} aria-controls="settings-calendar-list" onClick={() => { expanded = !open; setOpen(expanded) }} className="settings-row settings-disclosure">
         <span className="settings-row-copy">
           <LoadingContent pending={!view} skeleton={<span className="settings-label settings-calendar-summary"><span className="loading-bar" style={{ width: 150 }} /></span>}><span data-testid="calendar-settings-summary" className="settings-label settings-calendar-summary" title={summary}>{summary}</span></LoadingContent>
@@ -110,7 +103,7 @@ export function CalendarSettings({ connect = false, access, onAccessChanged }: {
             <p className="settings-description settings-row-copy">{t("Sufflor couldn't read your calendars.")}</p>
             <button className="workspace-button" onClick={reload}>{t('Try again')}</button>
           </div>}
-          {!link && sys === 'granted' && !view.calendars.some((c) => !c.link) && <p className="settings-row settings-description">{t('No calendars found on this Mac.')}</p>}
+          {sys === 'granted' && !view.calendars.some((c) => !c.link) && <p className="settings-row settings-description">{t('No calendars found on this Mac.')}</p>}
           {view.calendars.map((c) => <label key={c.id} data-testid="calendar-choice" className="settings-row settings-calendar-choice">
             <span className="settings-calendar-dot" style={{ backgroundColor: c.color }} aria-hidden="true" />
             <span className="settings-row-copy"><span className="settings-label">{c.name}</span><span className="settings-description block">{c.source}</span></span>
@@ -120,14 +113,14 @@ export function CalendarSettings({ connect = false, access, onAccessChanged }: {
         {view && view.status !== 'error' && <>
           <button ref={addButton} type="button" data-testid="calendar-link-add" className="settings-row settings-disclosure"
             aria-expanded={adding} aria-controls="settings-calendar-add" disabled={busy}
-            onClick={() => { if (adding) closeForm(); else setForm('requested') }}>
+            onClick={() => { if (adding) closeForm(); else setAdding(true) }}>
             <span className="settings-row-copy"><span className="settings-label">{t('Add a calendar by link')}</span>
-              {!link && <span className="settings-description block">{t("Calendars from the Mac's Calendar app appear above automatically.")}</span>}
+              <span className="settings-description block">{t("Calendars from the Mac's Calendar app appear above automatically.")}</span>
             </span><span className="settings-row-arrow"><ChevronDown size={16} aria-hidden="true" /></span>
           </button>
           <CalendarDisclosure id="settings-calendar-add" open={adding}>
             <div className="settings-calendar-link">
-              <CalendarLinkForm only={link ? undefined : 'other'} autoFocus={form === 'requested'} onCancel={closeForm} onBusyChange={setBusy}
+              <CalendarLinkForm autoFocus={adding} onCancel={closeForm} onBusyChange={setBusy}
                 onConnected={() => { closeForm(); reload() }} />
             </div>
           </CalendarDisclosure>

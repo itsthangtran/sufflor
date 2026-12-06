@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { companyOf, forgetOwnEmails, meetingWords, noteOwnEmail, dictionaryFiles, respell, setJargon, setOwnerName, spellingLine, whisperPrompt } from '../src/main/vocab'
+import { companyOf, forgetOwnEmails, meetingWords, noteOwnEmail, respell, setJargon, setOwnerName, spellingLine, whisperPrompt } from '../src/main/vocab'
 import { enhancePrompt } from '../src/main/notes/enhance'
 import { contextTail } from '../src/main/chat'
 import { parseEvents } from '../src/main/calendar'
@@ -83,7 +83,7 @@ describe('the calendar', () => {
 
 describe('respell', () => {
   const w = { title: '', names: ['Tarun Mehra', 'Grant Hill', 'Jo Li'], companies: ['Zentrik', 'Northwind'] }
-  // lowercase words are respelled only against the computer's word list (the Mac has one; the CI's Windows and Linux don't)
+  // Lowercase words are respelled only when the system dictionary is available.
   it.skipIf(noDictionary)("fixes a company or name speech to text heard one letter off, whatever its case, keeping what follows", () => {
     expect(respell("The Zentric checklist and zentric data, Kentrik's SDK and Zantrik.", w)).toBe("The Zentrik checklist and Zentrik data, Zentrik's SDK and Zentrik.")
     expect(respell('Taran said the North wind sync and northwin are fine.', w)).toBe('Tarun said the North wind sync and Northwind are fine.')
@@ -139,13 +139,5 @@ describe('personal jargon', () => {
     const w = { ...none, jargon: ['Stripe', 'API'] }
     expect(respell('a stripe of paint and a strip of tape, the APO', w)).toBe('a stripe of paint and a strip of tape, the APO')
     expect(respell('Strip is where we pay.', w)).toBe('Stripe is where we pay.')
-  })
-})
-
-describe('the word list for lowercase respelling', () => {
-  it("a Mac reads its own; Windows and Linux read the same list shipped with Sufflor (Webster's 2nd, public domain)", () => {
-    expect(dictionaryFiles('darwin', '/R')).toEqual(['/usr/share/dict/words'])
-    expect(dictionaryFiles('win32', 'C:\\Y\\resources')[0]).toMatch(/resources[\\/]dict[\\/]words$/)
-    expect(dictionaryFiles('linux', '/opt/y/resources')).toEqual([expect.stringMatching(/[\\/]opt[\\/]y[\\/]resources[\\/]dict[\\/]words$/), expect.stringMatching(/resources[\\/]dict[\\/]words$/), '/usr/share/dict/words'])
   })
 })

@@ -246,7 +246,7 @@ describe('createAutoExporter', () => {
     expect(m.id).toBeTruthy()
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a folder it cannot write to is reported, not thrown', async () => {
+  it.skipIf(process.getuid?.() === 0)('a folder it cannot write to is reported, not thrown', async () => {
     const x = make(); x.start()
     chmodSync(folder, 0o555)
     add('Locked'); await settle(x)

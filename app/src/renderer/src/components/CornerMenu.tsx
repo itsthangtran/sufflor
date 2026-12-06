@@ -7,7 +7,6 @@ import { ActionTooltipPopup } from './ActionTooltipPopup'
 import { Keyboard, RotateCw, SidebarSettings as Settings, Trash2 } from './Icons'
 import type { UpdateStatus } from '../../../shared/types'
 import { dirOf, language, t } from '../../../shared/i18n'
-import { keys } from '../keys'
 import { cornerRows, newerRelease, restartState } from './cornerMenuModel'
 
 // Older builds saved the ready version here when the menu was opened.
@@ -110,7 +109,7 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
                 const Icon = glyphs[id]
                 return <Menu.Item key={id} label={labels[id]} data-testid={id === 'settings' ? 'settings-open' : id === 'trash' ? 'nav-trash' : 'corner-shortcuts'}
                   aria-current={section === '/' + id ? 'page' : undefined} onClick={() => { destination.current = id; setOpen(false) }}>
-                  <Icon size={15} aria-hidden="true" /><span>{labels[id]}</span><kbd>{keys(shortcutKeys[id])}</kbd>
+                  <Icon size={15} aria-hidden="true" /><span>{labels[id]}</span><kbd>{shortcutKeys[id]}</kbd>
                 </Menu.Item>
               })}
               {showRestart && <Menu.Item closeOnClick={false} data-testid="update-restart" disabled={restart !== 'ready' || pending} onClick={() => void install()}>

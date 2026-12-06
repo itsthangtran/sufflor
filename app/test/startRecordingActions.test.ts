@@ -60,7 +60,6 @@ beforeEach(async () => {
   start.mockResolvedValue({ id: 'note' }); day.mockResolvedValue({ status: 'granted', events: [] })
   vi.stubGlobal('document', { getElementById: () => ({ nodeType: 1 }) })
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), yogurt: {
-    capabilities: { calendar: true },
     widget: { state: async () => null, onState: (cb: typeof widgetChanged) => { widgetChanged = cb; return vi.fn() } },
     calendar: { day, onChange: (cb: () => void) => { calendarChanged = cb; return vi.fn() } },
     meetings: { start, onChange: (cb: () => void) => { meetingsChanged = cb; return vi.fn() } },

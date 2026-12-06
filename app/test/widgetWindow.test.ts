@@ -73,7 +73,7 @@ beforeEach(async () => {
   state.finished.mockReset().mockResolvedValue(); open.mockReset(); stop.mockReset()
   const { createWidget } = await import('../src/main/widget')
   showRecordingPill = true
-  widget = createWidget({ open, stop, foreground: () => false, platform: 'darwin', showRecordingPill: () => showRecordingPill })
+  widget = createWidget({ open, stop, foreground: () => false, showRecordingPill: () => showRecordingPill })
   state.start!({ id: 'meeting', title: 'Review', startedAt: 0 })
   win = state.windows[0]
 })
@@ -87,36 +87,6 @@ describe('floating recorder placement', () => {
     expect(win.options.height).toBeGreaterThanOrEqual(446)
     expect(win.setIgnoreMouseEvents).toHaveBeenCalledWith(true, { forward: true })
     expect(widget.snapshot().bounds).toMatchObject({ width: 79, height: 42 })
-  })
-  it('uses a tool window on Windows without taking focus', async () => {
-    const { createWidget } = await import('../src/main/widget')
-    createWidget({ open, stop: vi.fn(), foreground: () => false, windowOs: 'win32', platform: 'win32' })
-    state.start!({ id: 'meeting2', title: 'Review', startedAt: 0 })
-    expect(state.windows.at(-1).options).toMatchObject({ type: 'toolbar', focusable: false, skipTaskbar: true })
-  })
-  it('on Linux, never takes keyboard focus: a notification window, not a tool window (#193)', async () => {
-    const { createWidget } = await import('../src/main/widget')
-    createWidget({ open, stop: vi.fn(), foreground: () => false, windowOs: 'linux', platform: 'linux' })
-    state.start!({ id: 'meeting2', title: 'Review', startedAt: 0 })
-    expect(state.windows.at(-1).options).toMatchObject({ type: 'notification', focusable: false, skipTaskbar: true })
-  })
-  it('on Linux, hides a stopped pill and destroys it only once the next recording has its own', async () => {
-    // X11: Electron crashes on a window destroyed while the X server still answers about its size (a quick stop)
-    const { createWidget } = await import('../src/main/widget')
-    const linux = createWidget({ open, stop: vi.fn(), foreground: () => false, platform: 'linux' })
-    state.start!({ id: 'first', title: 'Review', startedAt: 0 })
-    const first = state.windows.at(-1)
-    state.stop!({ id: 'first' })
-    expect(first.dead).toBe(false)
-    expect(first.hide).toHaveBeenCalled()
-    expect(linux.snapshot().bounds).toBeNull()
-    state.start!({ id: 'second', title: 'Next', startedAt: 1 })
-    const second = state.windows.at(-1)
-    expect(second).not.toBe(first)
-    expect(first.dead).toBe(true)
-    expect(second.dead).toBe(false)
-    // the old window's closed event leaves the new one in place
-    expect(linux.snapshot().bounds).not.toBeNull()
   })
   it('closes a loaded pill at once on macOS', () => {
     state.stop!({ id: 'meeting' })
@@ -358,7 +328,7 @@ describe('finished meeting notifications', () => {
   it('skips the success banner when Sufflor was in front, but still warns', async () => {
     vi.resetModules()
     const { createWidget } = await import('../src/main/widget')
-    widget = createWidget({ open, stop: vi.fn(), foreground: () => true, platform: 'darwin' })
+    widget = createWidget({ open, stop: vi.fn(), foreground: () => true })
     state.start!({ id: 'meeting', title: 'Review', startedAt: 0 })
     finish(); await Promise.resolve()
     expect(widget.snapshot().notice).toMatchObject({ title: 'Meeting captured' })
@@ -397,7 +367,7 @@ describe('finished meeting notifications', () => {
     if (mode === 'background') {
       vi.stubEnv('YOGURT_BACKGROUND', '1'); vi.resetModules()
       const { createWidget } = await import('../src/main/widget')
-      widget = createWidget({ open, stop: vi.fn(), foreground: () => false, platform: 'darwin' })
+      widget = createWidget({ open, stop: vi.fn(), foreground: () => false })
       state.start!({ id: 'meeting', title: 'Review', startedAt: 0 })
     } else if (mode === 'fake') state.fake = true
     else state.supported = false
@@ -408,7 +378,7 @@ describe('finished meeting notifications', () => {
   it('does not notify for startup/recovery changes without a recording started in this run', async () => {
     vi.resetModules()
     const { createWidget } = await import('../src/main/widget')
-    widget = createWidget({ open, stop: vi.fn(), foreground: () => false, platform: 'darwin' })
+    widget = createWidget({ open, stop: vi.fn(), foreground: () => false })
     finish(); await Promise.resolve()
     expect(widget.snapshot().notice).toBeNull()
     expect(state.notifications).toHaveLength(0)
@@ -419,7 +389,7 @@ describe('hidden, the recorder does no work (the audit: its 4/s clock and meter 
   it('is throttled like any hidden window while Sufflor is in front, and runs freely while it floats', async () => {
     let front = true
     const { createWidget } = await import('../src/main/widget')
-    const w = createWidget({ open, stop: vi.fn(), foreground: () => front, platform: 'darwin' })
+    const w = createWidget({ open, stop: vi.fn(), foreground: () => front })
     state.start!({ id: 'meeting3', title: 'Review', startedAt: 0 })
     const win3 = state.windows.at(-1)
     send('widget:size', 79, 42)

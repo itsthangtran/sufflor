@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import type { StartReason } from './startReason'
 
 /**
- * #147: the person quitting Sufflor (the menu bar's Quit, the app menu, Cmd+Q, Ctrl+Q) leaves this file in the profile,
+ * #147: the person quitting Sufflor (the menu bar's Quit, the app menu, Cmd+Q) leaves this file in the profile,
  * and yogurt-mcp doesn't start Sufflor for an AI app while it's there. Any other quit (an update, logout, a crash, a
  * quiet Sufflor quitting by itself) leaves none, so an AI app can still start it then. The person opening Sufflor again
- * (or a login or update start) removes it.
+ * (or a login start) removes it.
  */
 export const QUIT_MARKER = 'quit-by-user'
-/** what yogurt-mcp tells the AI app instead (both helpers have the same words) */
+/** what the Swift yogurt-mcp helper tells the AI app instead */
 export const CLOSED = 'Sufflor is closed. Open Sufflor to use your meetings.'
 
 let asked = false
@@ -18,9 +18,9 @@ let quitFromMenu = () => app.quit()
 
 /** A native Dock quit goes straight to before-quit. Tag JS app.quit() calls while they synchronously
  * emit that event, so internal quits can always pass, including while a person is deciding. */
-export function recordingQuitGuard(activeId: () => string | undefined, confirm: (signal: AbortSignal) => Promise<boolean>, os = process.platform) {
+export function recordingQuitGuard(activeId: () => string | undefined, confirm: (signal: AbortSignal) => Promise<boolean>) {
   const quit = app.quit.bind(app)
-  let byUser = os === 'darwin'
+  let byUser = true
   const requestQuit = (user: boolean) => {
     const previous = byUser
     byUser = user
