@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -32,10 +32,22 @@ const start = async (app: ElectronApplication, page: Page) => {
   await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
 }
 
-const seedProject = (userData: string) => {
-  mkdirSync(join(userData, 'projects'), { recursive: true })
-  writeFileSync(join(userData, 'projects/Demo.md'), `# Demo\n\n## Repos\n- ${realpathSync.native(join(fixtures, 'repo-revenue'))}\n`)
-  writeFileSync(join(userData, 'agent.json'), '{"project":"Demo","model":null,"ompPath":null}')
+const demoContext = `# Demo\n\n## Repos\n- ${realpathSync.native(join(fixtures, 'repo-revenue'))}\n`
+const seedFolder = (page: Page) => page.evaluate(async (md) => {
+  const f = await window.yogurt.folders.create('Demo')
+  await window.yogurt.agent.saveFolderContext(f!.id, md)
+  return f!.id
+}, demoContext)
+const pickFolder = async (page: Page) => {
+  await page.getByTestId('agent-folder-choose').selectOption({ label: 'Demo' })
+  await expect(page.getByTestId('agent-folder')).toContainText('Folder: Demo')
+}
+/** a folder has a context, so the tab opens by itself; the meeting is in no folder, so the user picks one */
+const startWithFolder = async (app: ElectronApplication, page: Page) => {
+  await seedFolder(page)
+  await start(app, page)
+  await expect(page.getByTestId('note-agent-tab')).toHaveAttribute('aria-selected', 'true')
+  await pickFolder(page)
 }
 const agentEnv = {
   YOGURT_AGENT_REPLAY: join(fixtures, 'replay-revenue.json'),
@@ -53,9 +65,8 @@ const pinCard = async (page: Page, stage: 'checking' | 'answered') => {
 }
 
 test('opens the Agent tab, shows what was asked, then the answer', async () => {
-  const { app, page } = await launch(agentEnv, seedProject)
-  await start(app, page)
-  await expect(page.getByTestId('note-agent-tab')).toHaveAttribute('aria-selected', 'true')
+  const { app, page } = await launch(agentEnv)
+  await startWithFolder(app, page)
   const card = await pinCard(page, 'checking')
   await expect(card.getByTestId('agent-card-say')).toContainText('let me check')
   await expect(card).toHaveAttribute('data-stage', 'answered', { timeout: 30_000 })
@@ -66,8 +77,8 @@ test('opens the Agent tab, shows what was asked, then the answer', async () => {
 })
 
 test('opens a scout session from a card', async () => {
-  const { app, page } = await launch(agentEnv, seedProject)
-  await start(app, page)
+  const { app, page } = await launch(agentEnv)
+  await startWithFolder(app, page)
   const card = await pinCard(page, 'answered')
   await card.locator('[data-testid="agent-run-row"][data-session="RevenueSlicerScout"]').click()
   const pane = page.getByTestId('agent-session')
@@ -81,8 +92,8 @@ test('opens a scout session from a card', async () => {
 })
 
 test('opens a running scout from the live rows', async () => {
-  const { app, page } = await launch(agentEnv, seedProject)
-  await start(app, page)
+  const { app, page } = await launch(agentEnv)
+  await startWithFolder(app, page)
   const row = page.getByTestId('agent-live').locator('[data-testid="agent-run-row"][data-session="RevenueSlicerScout"]')
   await expect(row).toBeVisible({ timeout: 20_000 })
   await row.click()
@@ -92,8 +103,8 @@ test('opens a running scout from the live rows', async () => {
 })
 
 test('keeps a rating in the saved cards', async () => {
-  const { app, page, userData } = await launch(agentEnv, seedProject)
-  await start(app, page)
+  const { app, page, userData } = await launch(agentEnv)
+  await startWithFolder(app, page)
   const card = await pinCard(page, 'answered')
   await card.getByTestId('agent-rate-wrong').click()
   await card.getByTestId('agent-rate-reason').fill('old code')
@@ -105,8 +116,8 @@ test('keeps a rating in the saved cards', async () => {
 })
 
 test('counts cards that arrive on another tab', async () => {
-  const { app, page } = await launch(agentEnv, seedProject)
-  await start(app, page)
+  const { app, page } = await launch(agentEnv)
+  await startWithFolder(app, page)
   await expect(page.getByTestId('note-agent-tab')).toHaveAttribute('aria-selected', 'true')
   await page.getByTestId('note-notes-tab').click()
   await expect(page.getByTestId('note-agent-unread')).toBeVisible({ timeout: 30_000 })
@@ -114,7 +125,7 @@ test('counts cards that arrive on another tab', async () => {
   await expect(page.getByTestId('note-agent-unread')).toHaveCount(0)
 })
 
-test('has no Agent tab in fake mode without a project', async () => {
+test('has no Agent tab in fake mode without a folder context', async () => {
   const { app, page } = await launch()
   await start(app, page)
   await expect(page.getByTestId('note-agent-tab')).toHaveCount(0)
@@ -122,8 +133,8 @@ test('has no Agent tab in fake mode without a project', async () => {
 })
 
 test('prepares a brief from an agenda', async () => {
-  const { app, page, userData } = await launch(agentEnv, seedProject)
-  await start(app, page)
+  const { app, page, userData } = await launch(agentEnv)
+  await startWithFolder(app, page)
   await page.getByTestId('agent-brief').locator('summary').click()
   await page.getByTestId('agent-brief-agenda').fill('- Revenue slicer: region filter')
   await page.getByTestId('agent-brief-prepare').click()
@@ -131,4 +142,31 @@ test('prepares a brief from an agenda', async () => {
   await expect(page.getByTestId('agent-brief-text')).toHaveValue(/Slicer\.ts:6/)
   const dir = join(userData, 'meetings')
   await expect.poll(() => readdirSync(dir).some((m) => { try { return readFileSync(join(dir, m, 'agent-brief.md'), 'utf8').includes('Slicer.ts:6') } catch { return false } })).toBe(true)
+})
+
+test("saves a folder's agent context and uses it for a recording started there", async () => {
+  const { page } = await launch(agentEnv)
+  const id = await page.evaluate(async () => (await window.yogurt.folders.create('Demo'))!.id)
+  await page.evaluate((r) => window.yogurt.nav.go(r), '/folder/' + id)
+  await expect(page.getByTestId('folder-page')).toBeVisible()
+  await page.getByTestId('folder-agent-context-open').click()
+  await page.getByLabel('Agent context').fill(demoContext)
+  await page.getByTestId('folder-agent-context-save').click()
+  await expect(page.getByTestId('folder-agent-context')).toHaveCount(0)
+  await page.getByTestId('start-recording').click()
+  await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')
+  await expect(page.getByTestId('note-agent-tab')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('agent-folder')).toContainText('Folder: Demo')
+  await expect(page.getByTestId('agent-folder-choose')).toHaveCount(0)
+  await pinCard(page, 'answered')
+})
+
+test('rejects a folder context without repositories', async () => {
+  const { page } = await launch()
+  const id = await page.evaluate(async () => (await window.yogurt.folders.create('Demo'))!.id)
+  await page.evaluate((r) => window.yogurt.nav.go(r), '/folder/' + id)
+  await page.getByTestId('folder-agent-context-open').click()
+  await page.getByLabel('Agent context').fill('# Demo')
+  await page.getByTestId('folder-agent-context-save').click()
+  await expect(page.getByTestId('folder-agent-context-error')).toContainText('Repos')
 })

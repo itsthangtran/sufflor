@@ -6,16 +6,13 @@ import { AgentBrief } from './AgentBrief'
 import { AgentCard } from './AgentCard'
 import { AgentLive } from './AgentLive'
 import { AgentSession } from './AgentSession'
-import { AgentSettings } from './AgentSettings'
-
-type Status = { fake: boolean; omp: string | null; project: string | null; projects: string[]; model: string | null }
+import { AgentFolder } from './AgentFolder'
 
 const STATUS_TEXT = { idle: 'Listening', thinking: 'Thinking…', stopped: 'Stopped' }
 
-/** the note's Agent tab: settings, the running turn, the prompts, and a pane with one session */
+/** the note's Agent tab: the meeting's folder, the running turn, the prompts, and a pane with one session */
 export function AgentTab({ meetingId }: { meetingId: string }) {
   const agent = window.yogurt.agent
-  const [status, setStatus] = useState<Status | null>(null)
   const [cards, setCards] = useState<Card[]>([])
   const [agentStatus, setAgentStatus] = useState<Extract<AgentEvent, { t: 'status' }> | null>(null)
   const [turn, setTurn] = useState<TurnActivity | null>(null)
@@ -23,8 +20,6 @@ export function AgentTab({ meetingId }: { meetingId: string }) {
   const [open, setOpen] = useState<{ turnId: string; sessionId: string } | null>(null)
   const [now, setNow] = useState(Date.now)
 
-  const refresh = () => void agent.status().then(setStatus)
-  useEffect(refresh, [])
   useEffect(() => {
     setCards([])
     setAgentStatus(null)
@@ -51,7 +46,6 @@ export function AgentTab({ meetingId }: { meetingId: string }) {
     return () => clearInterval(timer)
   }, [running])
 
-  if (!status) return null
   const s = agentStatus?.status ?? 'idle'
   // the live copy while its turn runs, then the one saved on the card
   const sessions = open ? (live?.turnId === open.turnId ? live.sessions : cards.find((c) => c.run?.id === open.turnId)?.sessions) : undefined
@@ -64,7 +58,7 @@ export function AgentTab({ meetingId }: { meetingId: string }) {
           <span data-testid="agent-status" data-status={s} className="agent-status text-[12px] text-muted" role="status">
             {s === 'error' ? agentStatus?.message ?? 'Error' : STATUS_TEXT[s]}
           </span>
-          <AgentSettings status={status} onChange={refresh} />
+          <AgentFolder meetingId={meetingId} />
         </div>
         <AgentBrief meetingId={meetingId} />
         <AgentLive turn={turn} now={now} onOpen={(id) => { if (turn) setOpen({ turnId: turn.id, sessionId: id }) }} />

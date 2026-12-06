@@ -263,6 +263,7 @@ export class Store {
     if (!folderCols.includes('icon')) this.db.exec("ALTER TABLE folders ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder'")
     if (!folderCols.includes('color')) this.db.exec("ALTER TABLE folders ADD COLUMN color TEXT NOT NULL DEFAULT 'default'")
     if (!folderCols.includes('position')) this.db.exec('ALTER TABLE folders ADD COLUMN position INTEGER')
+    if (!folderCols.includes('agent_context')) this.db.exec('ALTER TABLE folders ADD COLUMN agent_context TEXT')
     // notes tables made before "edited" existed (the developers' own copies) get it added
     const cols = (this.db.prepare('PRAGMA table_info(notes)').all() as Row[]).map((r) => String(r.name))
     if (!cols.includes('edited')) this.db.exec('ALTER TABLE notes ADD COLUMN edited INTEGER NOT NULL DEFAULT 0')
@@ -274,6 +275,7 @@ export class Store {
     if (!meetingCols.includes('prepared_event_end')) this.db.exec('ALTER TABLE meetings ADD COLUMN prepared_event_end INTEGER')
     if (!meetingCols.includes('last_opened_at')) this.db.exec('ALTER TABLE meetings ADD COLUMN last_opened_at INTEGER')
     if (!meetingCols.includes('speaker_order')) this.db.exec("ALTER TABLE meetings ADD COLUMN speaker_order TEXT NOT NULL DEFAULT '[]'")
+    if (!meetingCols.includes('agent_folder_id')) this.db.exec('ALTER TABLE meetings ADD COLUMN agent_folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL')
     for (const name of ['source', 'source_id']) if (!meetingCols.includes(name)) this.db.exec(`ALTER TABLE meetings ADD COLUMN ${name} TEXT`)
     for (const [name, type] of [['event_ended_at', 'INTEGER'], ['event_title', 'TEXT'], ['event_calendar_name', 'TEXT'], ['event_calendar_source', 'TEXT'], ['own_email', 'TEXT']]) {
       if (!meetingCols.includes(name)) this.db.exec(`ALTER TABLE meetings ADD COLUMN ${name} ${type}`)
@@ -906,6 +908,30 @@ export class Store {
   /** the folders a meeting is in, by name */
   foldersOf(meetingId: string): Folder[] {
     return (this.db.prepare(`SELECT ${FOLDER_COLS} FROM folders sp JOIN folder_meetings l ON l.folder_id = sp.id WHERE l.meeting_id = ? ORDER BY sp.name COLLATE NOCASE, sp.created_at`).all(meetingId) as Row[]).map(toFolder)
+  }
+  /** the meeting agent's Markdown context for a folder (Purpose, Glossary, Repos); not in Folder, so the sidebar never carries it */
+  folderContext(id: string): string | null {
+    const r = this.db.prepare('SELECT agent_context FROM folders WHERE id = ?').get(id) as Row | undefined
+    return r?.agent_context == null ? null : String(r.agent_context)
+  }
+  setFolderContext(id: string, markdown: string | null): boolean {
+    return Number(this.db.prepare('UPDATE folders SET agent_context = ? WHERE id = ?').run(markdown?.trim() ? markdown : null, id).changes) > 0
+  }
+  /** the folder the meeting agent uses for a meeting, once pinned */
+  agentFolder(meetingId: string): string | null {
+    const r = this.db.prepare('SELECT agent_folder_id FROM meetings WHERE id = ?').get(meetingId) as Row | undefined
+    return r?.agent_folder_id == null ? null : String(r.agent_folder_id)
+  }
+  /** pins the folder and puts the meeting in it */
+  setAgentFolder(meetingId: string, folderId: string): boolean {
+    return this.writeAtomically(() => {
+      this.addToFolder(folderId, meetingId)
+      return Number(this.db.prepare('UPDATE meetings SET agent_folder_id = ? WHERE id = ?').run(folderId, meetingId).changes) > 0
+    })
+  }
+  contextFolders(): { id: string; name: string; context: string }[] {
+    return (this.db.prepare("SELECT id, name, agent_context FROM folders WHERE agent_context IS NOT NULL AND trim(agent_context) <> '' ORDER BY position IS NULL, position, name COLLATE NOCASE").all() as Row[])
+      .map((r) => ({ id: String(r.id), name: String(r.name), context: String(r.agent_context) }))
   }
   /** The meetings in a folder, newest first: what a question about the whole folder would read */
   folderMeetingIds(folderId: string): string[] {

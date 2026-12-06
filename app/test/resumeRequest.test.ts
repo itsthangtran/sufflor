@@ -72,7 +72,7 @@ beforeEach(() => {
     setup: { state: async () => ({ phase: 'ready', fraction: 1 }), onState: (cb: typeof setupChanged) => { setupChanged = cb; return vi.fn() } },
     audio: { tracks: async()=>[], onDeleted:()=>vi.fn() },
     widget: { state: async () => null, onState: () => vi.fn() },
-    agent: { status: async () => null, cards: async () => null, onEvent: () => vi.fn() },
+    agent: { status: async () => null, meetingFolder: async () => null, cards: async () => null, onEvent: () => vi.fn() },
   } })
 })
 afterEach(() => { unmount(); vi.useRealTimers(); vi.unstubAllGlobals() })

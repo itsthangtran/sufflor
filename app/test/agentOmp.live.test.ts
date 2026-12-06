@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_MODEL } from '../src/shared/agent'
-import { findOmp, type Frame, openReadonly, READ_TOOLS } from '../src/main/agent/omp'
+import { findOmp, type Frame, ompArgs, openOmp, openReadonly, READ_TOOLS, readonlyOverlay, STATIC_DENY } from '../src/main/agent/omp'
 
 const fixtures = join(__dirname, 'fixtures/agent')
 const T = 240_000
@@ -98,6 +98,32 @@ describe.skipIf(process.env.SUFFLOR_LIVE_OMP !== '1')('omp live spike', () => {
     expect(text.length).toBeLessThan(500_000)
     writeFileSync(join(fixtures, 'omp-frames.json'), text + '\n')
     console.log(`SPIKE ready=${tReady - t0}ms turn=${tDone - tReady}ms deny=${deny.join(',')}`)
+  }, T)
+
+  it('blocks MCP tools that are not allowed on every call, also in a subagent', async (ctx) => {
+    // the MCP tools of the owner's omp: the same listing start as Settings → Agent
+    writeFileSync(join(root, 'list.yml'), 'tools:\n  commands: false\nmcp:\n  enableProjectConfig: false\n  startupTimeoutMs: 10000\n')
+    const lister = await openOmp({ bin, cwd: root, readyTimeoutMs: 35_000, args: ompArgs({ repos: [root], overlay: join(root, 'list.yml'), promptFile: join(root, 'prompt.md') }) })
+    let mcp: string[]
+    try { mcp = (((await lister.request({ type: 'get_state' })).data as { dumpTools?: { name: string }[] }).dumpTools ?? []).map((t) => t.name).filter((n) => n.startsWith('mcp__')) } finally { await lister.close() }
+    if (mcp.length < 2) return ctx.skip()
+    const allowed = mcp.includes('mcp__context7_resolve_library_id') ? 'mcp__context7_resolve_library_id' : mcp[0]
+    const blocked = mcp.find((n) => n === 'mcp__render_themes') ?? mcp.find((n) => n !== allowed)!
+    // no name-based deny for MCP tools: the blocked tool behaves like one from a server that joined after the start-up check
+    writeFileSync(join(root, 'late.yml'), readonlyOverlay(STATIC_DENY, [allowed]))
+    const s = await openOmp({ bin, cwd: root, args: ompArgs({ repos: [root], overlay: join(root, 'late.yml'), promptFile: join(root, 'prompt.md'), model: process.env.SUFFLOR_OMP_MODEL || DEFAULT_MODEL }) })
+    const frames: Frame[] = []
+    try {
+      for await (const f of s.prompt(`1) Call ${blocked} with empty arguments {}. 2) Call ${blocked} with arguments {"query": "x"}. 3) Call ${allowed} once with plausible arguments. 4) Use the task tool to start ONE subagent with agent "task" that does steps 1-3 itself and reports each result verbatim. Report in one line.`)) frames.push(f)
+    } finally { await s.close() }
+    const ends = toolEnds(frames)
+    console.log('mcp ends', JSON.stringify(ends))
+    const of = (name: string, sub: boolean) => ends.filter((e) => e.name === name && e.sub === sub)
+    for (const sub of [false, true]) {
+      expect(of(blocked, sub).length, `${blocked} sub=${sub}`).toBeGreaterThan(0)
+      for (const e of of(blocked, sub)) expect(e, JSON.stringify(e)).toMatchObject({ isError: true })
+      expect(of(allowed, sub).some((e) => !e.isError), `${allowed} sub=${sub}`).toBe(true)
+    }
   }, T)
 
   it('lists the models omp can use', async () => {

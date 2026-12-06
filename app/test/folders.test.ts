@@ -180,3 +180,27 @@ it('keeps folder suggestions across reopening and does not resurrect dismissed o
   s.saveFolderSuggestion(m.id, { folderId: f.id, confidence: 1 }, 'folders-v2')
   expect(s.folderSuggestion(m.id).state).toBe('dismissed')
 })
+
+it('stores a folder agent context and lists only folders that have one', () => {
+  const s = fresh(), a = s.createFolder('Alpha'), b = s.createFolder('Beta')
+  expect(s.setFolderContext(a.id, '# A')).toBe(true)
+  expect(s.folderContext(a.id)).toBe('# A')
+  s.setFolderContext(b.id, '  \n')
+  expect(s.folderContext(b.id)).toBeNull()
+  expect(s.contextFolders()).toEqual([{ id: a.id, name: 'Alpha', context: '# A' }])
+})
+
+it('pins a meeting to a folder and puts the meeting in it', () => {
+  const s = fresh(), f = s.createFolder('Alpha'), m = meeting(s, 'M', 1000)
+  expect(s.setAgentFolder(m.id, f.id)).toBe(true)
+  expect(s.foldersOf(m.id).map((x) => x.id)).toEqual([f.id])
+  expect(s.agentFolder(m.id)).toBe(f.id)
+})
+
+it('unpins a meeting when its folder is deleted, keeping the meeting', () => {
+  const s = fresh(), f = s.createFolder('Alpha'), m = meeting(s, 'M', 1000)
+  s.setAgentFolder(m.id, f.id)
+  s.deleteFolder(f.id)
+  expect(s.meeting(m.id)).toBeDefined()
+  expect(s.agentFolder(m.id)).toBeNull()
+})

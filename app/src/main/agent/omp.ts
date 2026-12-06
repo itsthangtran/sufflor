@@ -1,4 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { accessSync, constants, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -8,22 +9,64 @@ export const READ_TOOLS = new Set(['read', 'grep', 'glob', 'find', 'ast_grep', '
 /** denied by name: subagents run in yolo mode, where only explicit denies hold (oh-my-pi task/executor.ts) */
 export const STATIC_DENY = ['edit', 'write', 'bash', 'eval', 'ast_edit', 'lsp', 'debug', 'github', 'gitlab', 'security_scan', 'manage_skill', 'learn', 'retain', 'memory_edit', 'context_notes', 'new_context', 'generate_image', 'tts', 'vibe_spawn', 'vibe_send', 'vibe_kill', 'computer', 'web_search', 'ask']
 
+/**
+ * Globs matching every MCP tool name except the allowed ones. omp's interceptor rules can only block and their
+ * globs take no leading `!`, so the complement is spelled out along the allowed names, one character class per step.
+ */
+export function mcpBlockGlobs(allow: string[]): string[] {
+  const out: string[] = []
+  const walk = (prefix: string, rest: string[]) => {
+    const next = [...new Set(rest.filter(Boolean).map((s) => s[0]))]
+    // a glob character class takes '-' literally only at its end
+    const set = next.filter((c) => c !== '-').join('') + (next.includes('-') ? '-' : '')
+    if (prefix !== 'mcp__' && !rest.includes('')) out.push(prefix)
+    out.push(next.length ? `${prefix}[!${set}]*` : `${prefix}?*`)
+    for (const c of next) walk(prefix + c, rest.filter((s) => s[0] === c).map((s) => s.slice(1)))
+  }
+  walk('mcp__', [...new Set(allow)].filter((n) => /^mcp__[A-Za-z0-9_.-]+$/.test(n)).map((n) => n.slice(5)))
+  return out
+}
+
 export function readonlyOverlay(deny: string[], allow: string[]): string {
   const denied = [...new Set(deny)].filter((n) => !allow.includes(n))
   return [
-    '# Written by Sufflor at every start; edits are overwritten. Allow MCP tools in mcp-allow.txt.',
+    '# Written by Sufflor at every start; edits are overwritten. Allow MCP tools in Settings → Agent.',
     'tools:',
+    // allowed MCP tools must be top-level to run; otherwise they stay bash commands, and bash is denied.
+    // Always written, so a user's own tools.commands never decides it.
+    `  commands: ${!allow.some((n) => n.startsWith('mcp__'))}`,
     '  approvalMode: always-ask',
     '  approval:',
     '    task: allow',
     ...allow.map((n) => `    ${JSON.stringify(n)}: allow`),
     ...denied.map((n) => `    ${JSON.stringify(n)}: deny`),
+    // checked on every call, in yolo subagents too: an MCP tool that joins after the start-up check stays blocked
+    'toolInterceptor:',
+    '  enabled: true',
+    '  rules:',
+    `    - tools: ${JSON.stringify(mcpBlockGlobs(allow))}`,
+    '      pattern: "^"',
+    '      message: "The meeting agent may call only the MCP tools allowed in Sufflor\'s Settings → Agent."',
     'async:',
     '  enabled: false',
     'mcp:',
     '  enableProjectConfig: false',
     '',
   ].join('\n')
+}
+
+/** omp 19.4.1 added toolInterceptor; an older omp ignores the rule, so it gets no allowed MCP tools */
+const interceptor = new Map<string, boolean>()
+export async function hasInterceptor(bin: string): Promise<boolean> {
+  const known = interceptor.get(bin)
+  if (known !== undefined) return known
+  let out: string
+  // not cached on failure: omp may be installed or repaired while Sufflor runs
+  try { out = (await promisify(execFile)(bin, ['--version'], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, PATH: `${dirname(bin)}:${process.env.PATH ?? ''}` } })).stdout } catch { return false }
+  const v = (/(\d+)\.(\d+)\.(\d+)/.exec(out) ?? []).slice(1).map(Number)
+  const ok = v.length === 3 && (v[0] - 19 || v[1] - 4 || v[2] - 1) >= 0
+  interceptor.set(bin, ok)
+  return ok
 }
 
 /** tool names the session offers that are neither read-only, allowed, nor denied */
@@ -169,10 +212,13 @@ export async function openReadonly(p: {
   bin: string; repos: string[]; overlayFile: string; promptFile: string; model?: string | null
   allow: string[]; deny: string[]; onLog?: (line: string) => void
 }): Promise<OmpSession> {
+  const ic = await hasInterceptor(p.bin)
+  const allow = ic ? p.allow : []
+  if (allow.length < p.allow.length) p.onLog?.('allowed MCP tools need omp 19.4.1 or newer; none are allowed')
   for (let attempt = 0; ; attempt++) {
     const denied = [...STATIC_DENY, ...p.deny]
     // write and rename: another omp starting at the same time must never read a half-written overlay
-    writeFileSync(p.overlayFile + '.tmp', readonlyOverlay(denied, p.allow))
+    writeFileSync(p.overlayFile + '.tmp', readonlyOverlay(denied, allow))
     renameSync(p.overlayFile + '.tmp', p.overlayFile)
     const s = await openOmp({ bin: p.bin, cwd: p.repos[0], onLog: p.onLog, args: ompArgs({ repos: p.repos, overlay: p.overlayFile, promptFile: p.promptFile, model: p.model }) })
     let unsafe: string[]
@@ -181,9 +227,12 @@ export async function openReadonly(p: {
       if (v !== 1 && v !== 2) throw new Error(`Unsupported omp RPC protocol ${String(v)}`)
       const tools = ((await s.request({ type: 'get_state' })).data as { dumpTools?: { name: string }[] } | undefined)?.dumpTools
       if (!tools?.length) throw new Error('omp did not report its tools')
-      unsafe = unsafeTools(tools.map((t) => t.name), p.allow, denied)
+      unsafe = unsafeTools(tools.map((t) => t.name), allow, denied)
     } catch (e) { await s.close(); throw e }
     if (!unsafe.length) return s
+    // the interceptor blocks every MCP tool that is not allowed on each call: one whose server joined between the two checks
+    // must not fail the start; it is denied by name from the next start on
+    if (attempt > 0 && ic && unsafe.every((n) => n.startsWith('mcp__'))) { p.deny.push(...unsafe); return s }
     await s.close()
     if (attempt > 0) throw new Error(`omp still offers tools that are not read-only: ${unsafe.join(', ')}`)
     p.onLog?.(`denying ${unsafe.join(', ')}`)

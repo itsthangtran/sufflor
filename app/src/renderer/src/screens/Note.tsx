@@ -293,7 +293,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
     openedTranscription.current = stage
     if (waitingForTranscript || transcriptionBusy(m.transcriptionState)) setPrimary('transcript')
   }, [m, id, waitingForTranscript])
-  // Recording with a project opens the Agent tab once per note; a tab the person picks afterwards is kept.
+  // Recording while a folder has an agent context opens the Agent tab once per note; a tab the person picks afterwards is kept.
   useEffect(() => {
     if (m?.id !== id || m.state !== 'recording' || !agentTab.project || agentOpened.has(id)) return
     agentOpened.add(id)

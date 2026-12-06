@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, matchesGlob } from 'node:path'
 import { expect, it } from 'vitest'
-import { findOmp, type Frame, ompArgs, openOmp, openReadonly, readonlyOverlay, STATIC_DENY, unsafeTools } from '../src/main/agent/omp'
+import { findOmp, type Frame, mcpBlockGlobs, ompArgs, openOmp, openReadonly, readonlyOverlay, STATIC_DENY, unsafeTools } from '../src/main/agent/omp'
 
 const fake = join(__dirname, 'fixtures/agent/fake-omp.mjs')
 const open = () => openOmp({ bin: process.execPath, args: [fake], cwd: tmpdir() })
@@ -65,21 +65,43 @@ it('flags tools that are neither read-only, allowed nor denied', () => {
   expect(o).toContain('"bash": deny')
   expect(o).toContain('enabled: false')
   expect(o).toContain('enableProjectConfig: false')
+  // no allowed MCP tool: MCP tools stay bash commands, behind the bash deny
+  expect(o).toContain('commands: true')
+  expect(o).toContain('- tools: ["mcp__?*"]')
+  expect(readonlyOverlay([], ['mcp__x_y'])).toContain('commands: false')
 })
 
-it('denies an unknown tool and restarts once, or starts at once when it is allowed', async () => {
+it('blocks every MCP tool name except the allowed ones', () => {
+  const globs = mcpBlockGlobs(['mcp__context7_resolve_library_id', 'mcp__a-b', 'mcp__a.c'])
+  const blocked = (name: string) => globs.some((g) => matchesGlob(name, g))
+  for (const n of ['mcp__context7_resolve_library_id', 'mcp__a-b', 'mcp__a.c']) expect(blocked(n), n).toBe(false)
+  for (const n of ['mcp__context7_query_docs', 'mcp__render_themes', 'mcp__context7', 'mcp__context7_resolve_library_idx', 'mcp__a', 'mcp__a-', 'mcp__a.cd', 'mcp__b']) expect(blocked(n), n).toBe(true)
+  expect(blocked('read')).toBe(false)
+})
+
+it('denies unknown MCP tools by name, and a server joining between the two starts does not fail the start', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fake-omp-'))
   const bin = join(dir, 'omp')
-  writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`)
+  writeFileSync(bin, `#!/bin/sh\nFAKE_OMP_LATE=1 exec "${process.execPath}" "${fake}" "$@"\n`)
   chmodSync(bin, 0o755)
   writeFileSync(join(dir, 'p.md'), '')
-  const base = { bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md') }
   const logs: string[] = []
   const deny: string[] = []
-  await (await openReadonly({ ...base, allow: [], deny, onLog: (l) => logs.push(l) })).close()
-  expect(deny).toEqual(['mcp__x_y'])
+  await (await openReadonly({ bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md'), allow: [], deny, onLog: (l) => logs.push(l) })).close()
+  expect(logs).toEqual(['denying mcp__x_y'])
+  expect(deny).toEqual(['mcp__x_y', 'mcp__late'])
+})
+
+it('denies an unknown tool and restarts once, and allows no MCP tool, on an omp without the tool interceptor', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-omp-old-'))
+  const bin = join(dir, 'omp')
+  writeFileSync(bin, `#!/bin/sh\nFAKE_OMP_VERSION=19.4.0 exec "${process.execPath}" "${fake}" "$@"\n`)
+  chmodSync(bin, 0o755)
+  writeFileSync(join(dir, 'p.md'), '')
+  const logs: string[] = []
+  const deny: string[] = []
+  await (await openReadonly({ bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md'), allow: ['mcp__x_y'], deny, onLog: (l) => logs.push(l) })).close()
+  expect(logs[0]).toContain('19.4.1')
   expect(logs).toContain('denying mcp__x_y')
-  const logs2: string[] = []
-  await (await openReadonly({ ...base, allow: ['mcp__x_y'], deny: [], onLog: (l) => logs2.push(l) })).close()
-  expect(logs2).toEqual([])
+  expect(deny).toEqual(['mcp__x_y'])
 })
