@@ -57,9 +57,9 @@ export function readAllow(userData: string): string[] {
   return text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && /^mcp__[A-Za-z0-9_.-]+$/.test(l))
 }
 
-export function writePromptFile(userData: string): string {
-  const p = join(agentDir(userData), 'prompt.md')
-  writeFileSync(p, SYSTEM_PROMPT)
+export function writePromptFile(userData: string, name = 'prompt.md', text = SYSTEM_PROMPT): string {
+  const p = join(agentDir(userData), name)
+  writeFileSync(p, text)
   return p
 }
 
@@ -75,4 +75,15 @@ export function readCards(userData: string, meetingId: string): Card[] {
 export function writeCards(userData: string, meetingId: string, cards: Card[]): void {
   mkdirSync(join(userData, 'meetings', meetingId), { recursive: true })
   writeFileSync(cardsPath(userData, meetingId), JSON.stringify(cards))
+}
+
+const briefPath = (userData: string, meetingId: string) => join(userData, 'meetings', meetingId, 'agent-brief.md')
+
+export function readBrief(userData: string, meetingId: string): string | null {
+  try { return readFileSync(briefPath(userData, meetingId), 'utf8') } catch { return null }
+}
+
+export function writeBrief(userData: string, meetingId: string, markdown: string): void {
+  mkdirSync(join(userData, 'meetings', meetingId), { recursive: true })
+  writeFileSync(briefPath(userData, meetingId), markdown)
 }

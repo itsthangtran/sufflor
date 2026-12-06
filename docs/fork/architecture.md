@@ -75,6 +75,9 @@ flowchart LR
   - Reads are not confined to the project's repositories, and `read` can fetch public URLs.
 - **Stop.** Ending the recording aborts the turn and ends the process; late results are dropped.
 - **Sessions.** Each turn keeps the main agent's session and each scout's, rebuilt from OMP's message events (`message_end`, `subagent_event`), not from model prose. They are saved with the card, with text cut to 8000 characters.
+- **Brief.** Before a meeting, the user pastes the agenda into the Agent tab and clicks Prepare. A separate read-only `omp` turn, which may use scouts because it is not time-critical, researches each topic and writes `<Sufflor data>/meetings/<id>/agent-brief.md`: facts with `path:line`, likely questions with a spoken answer, and what the code does not show. Every citation is checked against the project's repositories; one that does not resolve becomes `(unverified)`. The brief is editable in the tab and goes into the live agent's first prompt, so questions on the agenda are answered without tools.
+- **Partial answers.** When the agent knows part of the answer but must check the rest, it writes an `ANSWER` line mid-turn. The card shows it as a partial answer that says plainly what is still being checked; the turn's final answer completes the same card.
+- **Context.** After each turn Sufflor reads the session's context size (`get_state`). Past 80,000 tokens it opens a fresh `omp` session in the background and moves the next turn to it; that turn's prompt carries the project, the brief, each card's answer with its sources, and the last 10 lines. OMP's own auto-compaction stays on only as a safety net, because it summarizes inside a turn and delays the next answer.
 - **Agent tab.** The note has an Agent tab next to Transcript and My notes; it opens when recording starts with a project set. The main agent answers from the project context and what it found earlier when that is enough. Otherwise it first writes an INTENT line, which the tab shows at once as a checking card: what was asked and a holding sentence. It then searches the repositories itself with `grep`, `find` and `read` rather than starting a scout, and its answer fills in the same card with an English line to say. Under each card, rows like OMP's show the main agent and any scout; a click opens that session in a pane on the right, live while the turn runs. A card can be rated Useful or Wrong; `app/scripts/agent-latency.mjs` reports the useful share and the latency of both stages.
 - **Failure.** A slow or failed agent, or a missing `omp`, never blocks the transcript.
 - **Replay.** `YOGURT_AGENT_REPLAY=<fixture.json>` feeds a fixture transcript instead of speech; with `YOGURT_FAKE=1`, `YOGURT_AGENT_FAKE_FRAMES=<omp-frames.json>` replays recorded OMP frames instead of starting `omp`. Card latency is real only at replay speed 1; do not measure a sped-up replay's log.
@@ -99,3 +102,12 @@ The agent prompter, measured with the live revenue replay at speed 1 (`agentRepl
 | The main agent searches with `grep`, `find` and `read` (two runs) | 4.2 s, 3.6 s | 6.6 s, 7.1 s |
 
 The scout turn took most of the answer time, so the main agent now searches itself. A follow-up answered from earlier findings takes about 4–5 s.
+
+A 45-minute meeting with an agenda (`agentLong.live`, 151 lines, 29 questions, speed 1, 2026-12-05):
+
+| Run | Answer p50 per 10 minutes | On agenda, p50 | Off agenda, p50 | Largest context | Compactions |
+|---|---|---|---|---|---|
+| No brief, one session | 6.4, 6.7, 8.4, 9.4, 8.8 s | – | – | 123k tokens | 0 |
+| Brief (prepared in 82 s), fresh session past 80k tokens | 5.2, 5.3, 4.6, 4.2, 3.5 s | 4.5 s | 6.3 s | 80k tokens | 0 |
+
+Without a brief, answers slowed down as the context grew, although it stayed far below the 1M-token window. Moving to a fresh session at 80k tokens keeps late answers as fast as early ones.

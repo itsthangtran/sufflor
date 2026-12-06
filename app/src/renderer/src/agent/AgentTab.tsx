@@ -2,6 +2,7 @@
 import './agent.css'
 import { useEffect, useState } from 'react'
 import type { AgentEvent, Card, Session, TurnActivity } from '../../../shared/agent'
+import { AgentBrief } from './AgentBrief'
 import { AgentCard } from './AgentCard'
 import { AgentLive } from './AgentLive'
 import { AgentSession } from './AgentSession'
@@ -65,6 +66,7 @@ export function AgentTab({ meetingId }: { meetingId: string }) {
           </span>
           <AgentSettings status={status} onChange={refresh} />
         </div>
+        <AgentBrief meetingId={meetingId} />
         <AgentLive turn={turn} now={now} onOpen={(id) => { if (turn) setOpen({ turnId: turn.id, sessionId: id }) }} />
         {cards.length === 0 ? <p className="text-[12px] text-muted">Suggestions appear here when a technical topic or question comes up.</p>
           : [...cards].sort((a, b) => b.updatedAt - a.updatedAt).map((c) => (

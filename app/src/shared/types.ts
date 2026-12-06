@@ -49,6 +49,9 @@ export type YogurtApi = {
     selectProject(name: string): Promise<boolean>
     cards(meetingId: string): Promise<AgentCard[] | null>
     rate(meetingId: string, cardId: string, rating: 'useful' | 'wrong', reason: string | null): Promise<boolean>
+    briefRead(meetingId: string): Promise<string | null>
+    briefPrepare(meetingId: string, agenda: string): Promise<boolean>
+    briefSave(meetingId: string, markdown: string): Promise<boolean>
     onEvent(cb: (e: AgentEvent) => void): () => void
   }
   /** the computer the screens are for: the real one, or in fake mode the one YOGURT_FAKE_PLATFORM pretends to be (shortcut keys follow it) */
