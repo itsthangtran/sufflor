@@ -79,24 +79,20 @@ it('blocks every MCP tool name except the allowed ones', () => {
   expect(blocked('read')).toBe(false)
 })
 
-it('denies an unknown tool and restarts once, or starts at once when it is allowed', async () => {
+it('starts at once when the interceptor blocks the MCP tools it does not allow', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fake-omp-'))
   const bin = join(dir, 'omp')
   writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`)
   chmodSync(bin, 0o755)
   writeFileSync(join(dir, 'p.md'), '')
-  const base = { bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md') }
   const logs: string[] = []
   const deny: string[] = []
-  await (await openReadonly({ ...base, allow: [], deny, onLog: (l) => logs.push(l) })).close()
-  expect(deny).toEqual(['mcp__x_y'])
-  expect(logs).toContain('denying mcp__x_y')
-  const logs2: string[] = []
-  await (await openReadonly({ ...base, allow: ['mcp__x_y'], deny: [], onLog: (l) => logs2.push(l) })).close()
-  expect(logs2).toEqual([])
+  await (await openReadonly({ bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md'), allow: [], deny, onLog: (l) => logs.push(l) })).close()
+  expect(deny).toEqual([])
+  expect(logs).toEqual([])
 })
 
-it('allows no MCP tool on an omp without the tool interceptor', async () => {
+it('denies an unknown tool and restarts once, and allows no MCP tool, on an omp without the tool interceptor', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fake-omp-old-'))
   const bin = join(dir, 'omp')
   writeFileSync(bin, `#!/bin/sh\nFAKE_OMP_VERSION=19.4.0 exec "${process.execPath}" "${fake}" "$@"\n`)
@@ -106,5 +102,6 @@ it('allows no MCP tool on an omp without the tool interceptor', async () => {
   const deny: string[] = []
   await (await openReadonly({ bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md'), allow: ['mcp__x_y'], deny, onLog: (l) => logs.push(l) })).close()
   expect(logs[0]).toContain('19.4.1')
+  expect(logs).toContain('denying mcp__x_y')
   expect(deny).toEqual(['mcp__x_y'])
 })

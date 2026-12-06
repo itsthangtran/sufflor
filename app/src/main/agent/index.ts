@@ -107,10 +107,10 @@ export function startMeetingAgent(d: {
   const listTools = async (): Promise<ToolList> => {
     const b = ompBin()
     if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in Settings → Agent.')
-    // omp shows MCP tools as bash commands unless tools.commands is off, and joins servers slower than 250 ms later
-    // unless startupTimeoutMs is 0. This process never gets a prompt, so no tool can run in it.
+    // omp shows MCP tools as bash commands unless tools.commands is off, and joins servers slower than 250 ms later;
+    // 10 s lets slow servers in while one that hangs only goes missing. This process never gets a prompt, so no tool can run in it.
     const overlay = join(agentDir(d.userData), 'omp-list.yml')
-    writeFileSync(overlay, 'tools:\n  commands: false\nasync:\n  enabled: false\nmcp:\n  enableProjectConfig: false\n  startupTimeoutMs: 0\n')
+    writeFileSync(overlay, 'tools:\n  commands: false\nasync:\n  enabled: false\nmcp:\n  enableProjectConfig: false\n  startupTimeoutMs: 10000\n')
     const s = await openOmp({ bin: b, cwd: homedir(), readyTimeoutMs: 35_000, onLog: (l) => console.info('OMP', l), args: ompArgs({ repos: [homedir()], overlay, promptFile: writePromptFile(d.userData) }) })
     let offered: string[]
     try {

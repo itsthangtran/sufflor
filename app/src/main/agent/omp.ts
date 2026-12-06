@@ -1,4 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { accessSync, constants, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -56,14 +57,15 @@ export function readonlyOverlay(deny: string[], allow: string[]): string {
 
 /** omp 19.4.1 added toolInterceptor; an older omp ignores the rule, so it gets no allowed MCP tools */
 const interceptor = new Map<string, boolean>()
-export function hasInterceptor(bin: string): boolean {
-  let ok = interceptor.get(bin)
-  if (ok === undefined) {
-    let v: number[] = []
-    try { v = (/(\d+)\.(\d+)\.(\d+)/.exec(execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 10_000 })) ?? []).slice(1).map(Number) } catch { /* not runnable: no MCP tools */ }
-    ok = v.length === 3 && (v[0] - 19 || v[1] - 4 || v[2] - 1) >= 0
-    interceptor.set(bin, ok)
-  }
+export async function hasInterceptor(bin: string): Promise<boolean> {
+  const known = interceptor.get(bin)
+  if (known !== undefined) return known
+  let out: string
+  // not cached on failure: omp may be installed or repaired while Sufflor runs
+  try { out = (await promisify(execFile)(bin, ['--version'], { encoding: 'utf8', timeout: 10_000 })).stdout } catch { return false }
+  const v = (/(\d+)\.(\d+)\.(\d+)/.exec(out) ?? []).slice(1).map(Number)
+  const ok = v.length === 3 && (v[0] - 19 || v[1] - 4 || v[2] - 1) >= 0
+  interceptor.set(bin, ok)
   return ok
 }
 
@@ -210,7 +212,8 @@ export async function openReadonly(p: {
   bin: string; repos: string[]; overlayFile: string; promptFile: string; model?: string | null
   allow: string[]; deny: string[]; onLog?: (line: string) => void
 }): Promise<OmpSession> {
-  const allow = hasInterceptor(p.bin) ? p.allow : []
+  const ic = await hasInterceptor(p.bin)
+  const allow = ic ? p.allow : []
   if (allow.length < p.allow.length) p.onLog?.('allowed MCP tools need omp 19.4.1 or newer; none are allowed')
   for (let attempt = 0; ; attempt++) {
     const denied = [...STATIC_DENY, ...p.deny]
@@ -224,7 +227,8 @@ export async function openReadonly(p: {
       if (v !== 1 && v !== 2) throw new Error(`Unsupported omp RPC protocol ${String(v)}`)
       const tools = ((await s.request({ type: 'get_state' })).data as { dumpTools?: { name: string }[] } | undefined)?.dumpTools
       if (!tools?.length) throw new Error('omp did not report its tools')
-      unsafe = unsafeTools(tools.map((t) => t.name), allow, denied)
+      // with the interceptor every MCP tool is allowed or blocked on each call; a server joining late must not fail the start
+      unsafe = unsafeTools(tools.map((t) => t.name), allow, denied).filter((n) => !(ic && n.startsWith('mcp__')))
     } catch (e) { await s.close(); throw e }
     if (!unsafe.length) return s
     await s.close()
