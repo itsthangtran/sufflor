@@ -2,9 +2,9 @@
 # Builds the Mac helpers (Apple Silicon) into resources/bin: yogurt-mac (calendar, mic apps, names from calls),
 # yogurt-audio (recording), yogurt-mcp (AI apps reading meetings), and whisper-server and parakeet-server (speech to text,
 # built from a pinned whisper.cpp).
-# Skipped off a Mac, or when a helper is newer than its source.
+# Rebuilds each helper only when its source is newer.
 set -e
-[ "$(uname)" = "Darwin" ] || exit 0
+[ "$(uname -s)" = Darwin ] || { echo 'Sufflor native builds are macOS-only.' >&2; exit 1; }
 cd "$(dirname "$0")/.."
 mkdir -p resources/bin
 for name in yogurt-mac yogurt-audio yogurt-mcp; do

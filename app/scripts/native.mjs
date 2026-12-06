@@ -1,14 +1,15 @@
-// Builds the helpers for this computer into resources/bin.
-// Mac: scripts/native.sh, unchanged.
-// Windows and Linux: the Rust helpers (recorder, system helper, AI apps relay) with cargo, then whisper-server and the
-// VAD model (scripts/whisper-build.mjs). YOGURT_NO_WHISPER=1 leaves whisper-server out (CI's fake-mode tests don't use it).
-// Needs Rust (each crate's rust-toolchain.toml pins the version), CMake, and on Linux libpulse-dev and pkg-config.
+// Supported entry point for native, build and e2e. The old toolchains below are retired in the desktop runtime cleanup.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+if (process.platform !== 'darwin') {
+  console.error('Sufflor builds are macOS-only.')
+  process.exit(1)
+}
 
 const here = dirname(fileURLToPath(import.meta.url))
 if (process.platform === 'darwin') {

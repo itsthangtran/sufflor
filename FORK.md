@@ -37,14 +37,13 @@ The mark is a prompter's hood with three whisper dots. The tile is `#1F1B3A` wit
 
 ## Local builds
 
-There is no Apple Developer ID, so there are no public releases; the release, announce and preview workflows are disabled. Local builds use a self-signed `Sufflor Local` identity, which keeps macOS microphone and screen permissions across rebuilds ([ADR-004](docs/decisions/ADR-004-local-signing.md)):
+There is no Apple Developer ID, so there are no public releases; the release and announce workflows are disabled. Local builds use a self-signed `Sufflor Local` identity, which keeps macOS microphone and screen permissions across rebuilds ([ADR-004](docs/decisions/ADR-004-local-signing.md)):
 
 1. Keychain Access → Certificate Assistant → Create a Certificate: name `Sufflor Local`, Self-Signed Root, Code Signing. Then open it → Trust → Code Signing: Always Trust.
-2. `cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-mac.sh` builds `app/dist/mac-arm64/Sufflor.app` and a DMG without a release feed.
+2. Follow [Build an installer](docs/building.md#build-an-installer) for the signed app and DMG without a release feed.
 
 ## Known gaps
 
-- Windows, Linux and iOS code is still in the tree, untested and unmaintained.
+- Some unsupported desktop runtime and iOS code remains in the tree; only macOS has a supported desktop build, package and test path.
 - `ios/` and `integrations/` keep the Yogurt name; the Yogurt iPhone companion does not pair, because the Bonjour type changed.
 - Links derived from the website (the export credit host `github.com`, the menu's `/updates` and `/discord`) are dead until Sufflor has a site.
-- `docs/building.md` § Release describes upstream's signed and notarized release pipeline, which the fork cannot run.

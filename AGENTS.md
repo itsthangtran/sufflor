@@ -48,7 +48,7 @@ cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-ma
 - Run `pnpm -r test` after **any** change, docs included: tests pin README and docs text.
 - Run timing-sensitive tests at normal priority. Under a background-QoS or throttling wrapper, unit tests time out at 5 s and e2e motion specs fail.
 - Locally, e2e on macOS 27 has 6 specs that also fail on upstream, caused by the environment: `agendaCard:6`, `approvedStudies:82`, `permissions:164`, `permissions:192`, `scrubMotion:6`, `widget:663`. Treat any other failure as real.
-- CI: only `.github/workflows/ci.yml` is enabled on the fork. Hosted macOS arm64 runners are often unavailable. Its `gate` job (`.github/scripts/ci-gate.sh`) skips the heavy jobs when only docs, Markdown, `LICENSE` or `ios/` changed, and on a push to `main` whose tree a merged PR already passed; skipped jobs count as passed checks ([ADR-005](docs/decisions/ADR-005-ci-gate.md)).
+- CI: only `.github/workflows/ci.yml` is enabled on the fork. Hosted macOS arm64 runners are often unavailable. Ordinary docs, Markdown, `LICENSE` and `ios/` changes can skip the Mac shards; root `README.md` and code changes cannot. `ci` remains required ([ADR-005](docs/decisions/ADR-005-ci-gate.md)).
 - `main` is protected: changes go through a pull request whose branch is up to date and whose `ci` check (the CI summary job) passed; only admins can bypass. Run every `gh` command with `-R itsthangtran/sufflor` (gh otherwise picks `upstream`).
 
 ## Pitfalls

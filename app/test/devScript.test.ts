@@ -1,6 +1,31 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 // @ts-expect-error plain script, no types
 import { electronArgs, sandboxProblems } from '../scripts/dev.mjs'
+
+it.each(['dev.mjs', 'native.mjs'])('%s fails on unsupported hosts before starting work', script => {
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), 'sufflor-host-'))
+  try {
+    const entry = join(dir, 'scripts', script)
+    mkdirSync(join(dir, 'scripts'))
+    copyFileSync(join(__dirname, '../scripts', script), entry)
+    const host = join(dir, 'host.cjs')
+    writeFileSync(host, "Object.defineProperty(process, 'platform', { value: process.env.TEST_HOST })\n")
+    for (const platform of ['linux', 'win32']) {
+      const result = spawnSync(process.execPath, ['--require', host, entry], {
+        encoding: 'utf8', cwd: dir, env: { ...process.env, TEST_HOST: platform },
+      })
+      expect(result.status).toBe(1)
+      expect(result.stderr).toMatch(/macOS-only/)
+      expect(readdirSync(dir).sort()).toEqual(['host.cjs', 'scripts'])
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 const wayland = { WAYLAND_DISPLAY: 'wayland-0', DISPLAY: ':0' }
 

@@ -26,13 +26,13 @@ export function updateCheckDue(o: { now: number; last: number | undefined; jitte
 /**
  * Installed copies update themselves from GitHub Releases (latest-mac.yml, latest.yml for the Windows installer,
  * latest-linux.yml). Not while developing, testing, or on a separate profile; on Linux only the AppImage can replace itself.
- * Never in a preview build (preview.yml by hand): it was never released, so there is nothing to look for.
+ * Never in a legacy preview build: it was never released, so there is nothing to look for.
  */
 export function updatesOn(o: { packaged: boolean; fake: boolean; profile: boolean; feed: boolean; platform?: string; appImage?: boolean; preview?: boolean }): boolean {
   return o.packaged && !o.fake && !o.profile && o.feed && !o.preview && (o.platform !== 'linux' || !!o.appImage)
 }
 
-/** preview.yml marks a build made by hand (not for a release) in the packaged package.json */
+/** Legacy local preview packages mark themselves in the bundled package.json. */
 export const isPreviewBuild = (packageJson: string): boolean => {
   try { return JSON.parse(packageJson).yogurtPreview === true } catch { return false }
 }

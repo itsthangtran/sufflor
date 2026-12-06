@@ -30,6 +30,10 @@ export function sandboxProblems({ platform, env, usernsRestricted, sandbox, elec
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.platform !== 'darwin') {
+    console.error('Sufflor development is macOS-only.')
+    process.exit(1)
+  }
   const app = join(dirname(fileURLToPath(import.meta.url)), '..')
   const resolve = createRequire(join(app, 'package.json')).resolve
   const electronDir = dirname(resolve('electron/package.json'))

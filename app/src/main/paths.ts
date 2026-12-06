@@ -7,8 +7,8 @@ import { isAbsolute, join } from 'node:path'
 export const userDataDir = (): string => process.env.YOGURT_USER_DATA ?? join(electron.app.getPath('appData'), 'Sufflor')
 
 /**
- * Where the downloaded models live (5 to 12 GB): YOGURT_MODELS_DIR, else the folder the Windows installer asked for
- * (build/installer.nsh writes it to models-dir.txt, UTF-16 with a byte-order mark), else <profile>/models.
+ * Where the downloaded models live (5 to 12 GB): YOGURT_MODELS_DIR, else a legacy installer choice from
+ * models-dir.txt (UTF-16 with a byte-order mark), else <profile>/models.
  * Settings, meetings and logs stay in the profile either way.
  */
 export const modelsFolder = (): string => {

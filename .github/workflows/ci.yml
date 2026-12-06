@@ -1,5 +1,5 @@
 # Every push to main and every pull request: typecheck, unit tests, then the end-to-end tests with stand-ins (YOGURT_FAKE), hidden.
-# The Mac job runs everything; Linux typechecks, unit-tests, builds its helpers and runs the e2e specs that work there. Sufflor does not support Windows.
+# Only the macOS job builds and tests the app.
 name: CI
 
 # A newer push to the same branch stops the run before it: macOS minutes cost ten times Linux ones.
@@ -15,14 +15,10 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
-  pull-requests: read
 
 jobs:
   gate:
-    # The heavy jobs skip when only docs, Markdown, the licence or the iPhone app (ios/, tested with swift test) changed,
-    # or when a push to main carries a tree a merged PR already passed. Skipped jobs still count as passed checks, which
-    # trigger-level paths-ignore would not: required checks would wait forever on a docs-only PR.
+    # Skip the Mac tests for docs-only changes without leaving the required check pending.
     runs-on: ubuntu-latest
     outputs:
       tested: ${{ steps.gate.outputs.tested }}
@@ -37,12 +33,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-        run: bash .github/scripts/ci-gate.sh | tee -a "$GITHUB_OUTPUT"
+        run: |
+          set -o pipefail
+          bash .github/scripts/ci-gate.sh | tee -a "$GITHUB_OUTPUT"
 
   test:
     needs: gate
-    # also when the gate itself failed: then nothing is known to be tested
-    if: ${{ !cancelled() && needs.gate.outputs.tested != 'true' }}
+    # A failed gate cannot authorize a skip, even if it already wrote an output.
+    if: ${{ !cancelled() && (needs.gate.result != 'success' || needs.gate.outputs.tested != 'true') }}
     # Xcode 26: the helpers use macOS 26's speech APIs. The Mac end-to-end tests are split over 4 machines at once
     # (about 53 min on one); this is a public repo, so the Mac runners cost nothing. Part 1 also typechecks and unit-tests.
     name: test (${{ matrix.shard }}/4)
@@ -101,93 +99,20 @@ jobs:
           path: app/test-results
           if-no-files-found: ignore
 
-  other:
-    needs: gate
-    if: ${{ !cancelled() && needs.gate.outputs.tested != 'true' }}
-    # Linux: the app builds, its tests pass and it starts (fake mode) with the Mac-only features hidden
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Linux build and test packages
-        if: runner.os == 'Linux'
-        # GitHub's Azure Ubuntu mirror sometimes can't be reached: after a failed try, use Ubuntu's own servers
-        run: |
-          get() { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpulse-dev pkg-config pulseaudio >/dev/null; }
-          for i in 1 2 3; do
-            get && exit 0
-            echo "::warning::apt try $i failed; switching to archive.ubuntu.com"
-            echo 'http://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-            sudo sed -i 's#http://azure.archive.ubuntu.com#http://archive.ubuntu.com#g' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
-            sleep 10
-          done
-          exit 1
-      - name: Rust build cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            app/native/*/target
-          # per image: a build from one Ubuntu restored on another broke the 0.3.8 release ("can't find crate for zbus")
-          key: helpers-ci-${{ matrix.os }}-${{ hashFiles('app/native/*/Cargo.lock', 'app/native/*/rust-toolchain.toml') }}
-      - run: pnpm install --frozen-lockfile
-      - name: Typecheck
-        run: pnpm -r typecheck
-      - name: Unit tests
-        run: pnpm -r test
-      - name: Build
-        # the Rust helpers (scripts/native.mjs); whisper-server is left out here (fake mode doesn't use it), the preview builds and native-whisper.yml build it
-        env:
-          YOGURT_NO_WHISPER: '1'
-        run: pnpm -C app build
-      - name: The helpers run
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then pulseaudio --start --exit-idle-time=-1; fi
-          node app/scripts/helpers-smoke.mjs --resources app/resources --no-whisper
-      - name: Install Playwright
-        if: runner.os == 'Linux'
-        run: pnpm -C app exec playwright install-deps
-      # Ubuntu 24.04 blocks the user namespaces Electron's sandbox needs
-      - name: Let Electron start (Linux)
-        if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: End-to-end tests
-        shell: bash
-        # the specs tagged @everywhere (launch, and the Mac-only features hidden); windows are shown, hidden ones pause animation frames here
-        env:
-          YOGURT_BACKGROUND: '0'
-        run: |
-          cd app
-          xvfb-run -a pnpm exec playwright test --grep @everywhere
-      - name: Keep the test report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-report-${{ runner.os }}
-          path: app/test-results
-          if-no-files-found: ignore
-
   ci:
     # the one required check: a matrix job skipped by its `if` reports under its unexpanded name, so the per-job
-    # checks cannot be required. Passes when the heavy jobs passed, or were skipped because the gate said tested.
-    needs: [gate, test, other]
+    # checks cannot be required. Only a successful gate can authorize a skip.
+    needs: [gate, test]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
+          GATE_RESULT: ${{ needs.gate.result }}
           TESTED: ${{ needs.gate.outputs.tested }}
-          RESULTS: ${{ needs.test.result }} ${{ needs.other.result }}
+          MAC_RESULT: ${{ needs.test.result }}
         run: |
-          for r in $RESULTS; do
-            [ "$r" = success ] || { [ "$r" = skipped ] && [ "$TESTED" = true ]; } || { echo "::error::a CI job ended $r"; exit 1; }
-          done
+          if [ "$MAC_RESULT" = success ] || { [ "$MAC_RESULT" = skipped ] && [ "$GATE_RESULT" = success ] && [ "$TESTED" = true ]; }; then
+            exit 0
+          fi
+          echo "::error::macOS CI result: ${MAC_RESULT:-missing}; gate result: ${GATE_RESULT:-missing}"
+          exit 1
