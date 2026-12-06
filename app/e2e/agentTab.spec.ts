@@ -1,7 +1,8 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { openFromCorner } from './cornerNavigation'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 const fixtures = join(import.meta.dirname, '../test/fixtures/agent')
@@ -130,6 +131,13 @@ test('has no Agent tab in fake mode without a folder context', async () => {
   await start(app, page)
   await expect(page.getByTestId('note-agent-tab')).toHaveCount(0)
   await expect(page.getByRole('tablist')).toHaveCount(1)
+})
+
+test('points at project files from before folders held the agent context', async () => {
+  const { app, page } = await launch({}, (d) => { mkdirSync(join(d, 'projects')); writeFileSync(join(d, 'projects', 'Demo.md'), '# Demo') })
+  await start(app, page)
+  await openFromCorner(page, 'settings-open', 'agent')
+  await expect(page.getByTestId('agent-old-projects')).toContainText(join('projects', 'Demo.md'))
 })
 
 test('prepares a brief from an agenda', async () => {

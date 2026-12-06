@@ -3,8 +3,19 @@ import './agent.css'
 import { useEffect, useState } from 'react'
 import { DEFAULT_MODEL } from '../../../shared/agent'
 
-type Status = { fake: boolean; omp: string | null; model: string | null }
+type Status = { fake: boolean; omp: string | null; model: string | null; oldProjects: string[] }
 type Tools = { tools: { name: string; allowed: boolean }[] } | { error: string }
+
+/** project files from before folders held the agent's context: Sufflor no longer reads them, so it says where they are */
+export function OldProjects({ files }: { files: string[] }) {
+  if (!files.length) return null
+  return (
+    <div data-testid="agent-old-projects" className="agent-card-warning flex basis-full flex-col gap-1 text-[12px]">
+      <p>Sufflor no longer reads these project files. Copy each one into a folder's Agent context (folder page → Agent context), then move the file out of this folder:</p>
+      {files.map((f) => <code key={f} className="break-all">{f}</code>)}
+    </div>
+  )
+}
 
 /** Settings → Agent: the omp path, the model and the MCP tools the agent may call, shared by every meeting */
 export function AgentSettings({ active }: { active: boolean }) {
@@ -34,6 +45,7 @@ export function AgentSettings({ active }: { active: boolean }) {
   return (
     <div data-testid="settings-agent" className="settings-group agent-settings">
       {status && <>
+        <OldProjects files={status.oldProjects} />
         <div data-testid="agent-omp" className="settings-row flex flex-wrap items-center gap-2">
           <p className="settings-label">Oh My Pi (omp)</p>
           <p className="settings-description">{status.fake ? 'Fake mode' : status.omp ?? 'Not found'}</p>

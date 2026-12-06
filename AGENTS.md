@@ -47,7 +47,7 @@ cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-ma
 
 - Run `pnpm -r test` after **any** change, docs included: tests pin README and docs text.
 - Run timing-sensitive tests at normal priority. Under a background-QoS or throttling wrapper, unit tests time out at 5 s and e2e motion specs fail.
-- Locally, e2e on macOS 27 has 7 specs that also fail on upstream, caused by the environment: `agendaCard:6`, `approvedStudies:82`, `permissions:164`, `permissions:192`, `scrubMotion:6`, `widget:132`, `widget:663`. Treat any other failure as real.
+- Locally, e2e on macOS 27 has 6 specs that also fail on upstream, caused by the environment: `agendaCard:6`, `approvedStudies:82`, `permissions:164`, `permissions:192`, `scrubMotion:6`, `widget:663`. Treat any other failure as real.
 - CI: only `.github/workflows/ci.yml` is enabled on the fork. Hosted macOS arm64 runners are often unavailable. CI skips pushes that change only docs or Markdown.
 
 ## Pitfalls

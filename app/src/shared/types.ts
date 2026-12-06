@@ -38,7 +38,8 @@ export type YogurtApi = {
   platform: NodeJS.Platform
   /** the meeting agent (main/agent): shared settings, a meeting's folder, folder context, cards and live events */
   agent: {
-    status(): Promise<{ fake: boolean; omp: string | null; model: string | null } | null>
+    /** oldProjects: project files from before folders held the agent's context, which Sufflor no longer reads */
+    status(): Promise<{ fake: boolean; omp: string | null; model: string | null; oldProjects: string[] } | null>
     models(): Promise<string[] | null>
     setModel(model: string | null): Promise<boolean>
     setOmpPath(path: string): Promise<boolean>
