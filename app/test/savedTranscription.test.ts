@@ -76,14 +76,26 @@ it('retains a complete original when a replacement finishes without usable words
  await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false));expect(store.segments(id).map(l=>l.text)).toEqual(['Original']);expect(store.meeting(id)?.transcriptionAgain).not.toBe(true);expect(summarize).not.toHaveBeenCalled()
 })
 
-it('rewrites the notes of a phone recording once its transcript is replaced, then never again over them',async()=>{
- const id=note().id;store.addSegments([line(id,0,300,'Phone line')]);store.setNotes(id,{enhanced:'Phone draft'});store.updateMeeting(id,{sourceId:`phone-draft:${id}`})
- transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{options.save([line(id,0,300,'Computer line')]);return true})
- await jobs.start(id,true);await vi.waitFor(()=>expect(store.meeting(id)?.transcriptionState).toBe('done'))
- expect(store.segments(id).map(s=>s.text)).toEqual(['Computer line']);expect(summarize).toHaveBeenCalledExactlyOnceWith(id)
- expect(store.meeting(id)?.sourceId).toBe(`phone:${id}`)
+it.each([false,true])('commits a queued legacy phone draft once and respects a manual summary (%s)',async(summaryManual)=>{
+ const id=note().id;store.addSegments([line(id,0,300,'Phone line')]);store.setNotes(id,{enhanced:'Phone draft'})
+ store.beginTranscriptionReplacement(id)
+ store.updateMeeting(id,{sourceId:`phone-draft:${id}`,language:'german',summaryManual,transcriptionPending:true,transcriptionState:'queued'})
+ transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{
+  expect(options.language).toBe('de');expect(options.fromMs).toEqual({})
+  options.save([line(id,0,300,'Computer line')])
+  expect(store.segments(id).map(s=>s.text)).toEqual(['Phone line'])
+  expect(store.meeting(id)?.sourceId).toBe(`phone-draft:${id}`)
+  expect(summarize).not.toHaveBeenCalled()
+  return true
+ })
+ await jobs.pump()
+ expect(store.segments(id).map(s=>s.text)).toEqual(['Computer line']);expect(store.transcriptionDraft(id)).toEqual([])
+ expect(store.meeting(id)).toMatchObject({sourceId:`phone:${id}`,transcriptionState:'done'})
+ if(summaryManual)expect(summarize).not.toHaveBeenCalled();else expect(summarize).toHaveBeenCalledExactlyOnceWith(id)
+ expect(store.notes(id).enhanced).toBe('Phone draft')
  transcribe.mockImplementationOnce(async(_id,_tracks,options)=>{options.save([line(id,0,300,'Again')]);return true})
- await jobs.start(id,true);await vi.waitFor(()=>expect(store.segments(id)[0]?.text).toBe('Again'));expect(summarize).toHaveBeenCalledOnce()
+ await jobs.start(id,true);await vi.waitFor(()=>expect(store.segments(id)[0]?.text).toBe('Again'))
+ expect(summarize).toHaveBeenCalledTimes(summaryManual?0:1)
 })
 
 it("a phone recording is transcribed in the language the phone said it was spoken in; other meetings follow the setting", async () => {

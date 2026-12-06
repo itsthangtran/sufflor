@@ -25,5 +25,5 @@ Sufflor started as a soft fork: rebrand with a script, keep hand edits to a few 
 ## Consequences
 
 - Upstream fixes arrive only by hand. The longer Sufflor diverges, the harder cherry-picks get.
-- Sufflor and an installed Yogurt still run side by side: bundle ids, data folders, MCP sockets and Bonjour types differ.
-- The Yogurt iPhone companion does not pair with Sufflor.
+- Sufflor and an installed Yogurt still run side by side: bundle ids, data folders and MCP sockets differ.
+- The iPhone companion is retired. Removing its sync features must not delete local meeting data or invalidate existing backups and incremental exports.

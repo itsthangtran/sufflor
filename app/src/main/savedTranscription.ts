@@ -1,8 +1,14 @@
-import type { Store } from './store'
-import { isPhoneDraft, phoneDraftReplaced, phoneLanguage } from './companion/phoneImport'
+import type { Meeting, Store } from './store'
+import { languageCode } from './asr/appleSpeech'
 import type { Track } from './capture'
 import type { RecordedOptions } from './asr'
 import type { TranscriptionState } from '../shared/transcription'
+
+/** Saved phone meetings keep their reported language and can replace their original draft once. */
+const isPhoneDraft = (m: Pick<Meeting, 'sourceId'> | undefined): boolean => !!m?.sourceId?.startsWith('phone-draft:')
+const phoneLanguage = (m: Pick<Meeting, 'sourceId' | 'language'> | undefined): string | undefined =>
+  (m?.sourceId?.startsWith('phone') && languageCode(m.language)) || undefined
+const phoneDraftReplaced = (store: Pick<Store, 'updateMeeting'>, id: string) => store.updateMeeting(id, { sourceId: `phone:${id}` })
 
 /** One queue for uploaded audio and saved recordings. Stopping never deletes either. */
 export function createSavedTranscriptions(d: {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -22,8 +23,8 @@ const dirs: string[] = []
 const stores: Store[] = []
 beforeEach(() => vi.resetAllMocks())
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'yogurt-backup-')); dirs.push(d); return d }
-function fresh(): Store {
-  const s = openStore(join(tmp(), 'yogurt.db'))
+function fresh(dir = tmp()): Store {
+  const s = openStore(join(dir, 'yogurt.db'))
   stores.push(s)
   return s
 }
@@ -163,8 +164,9 @@ describe('backup merge', () => {
     expect(meetingTables(s.db).map((t) => t.table).sort()).toEqual(['chat_turns', 'folder_meetings', 'library_chunks', 'library_sources', 'notes', 'recording_speakers', 'segments', 'transcription_drafts'])
     // a new table that is not tied to a meeting would be left out of backups: decide what a backup does with it, then list it here
     const all = (s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%'").all() as Array<{ name: string }>).map((r) => r.name)
-    expect(all.filter((t) => t !== 'meetings' && !meetingTables(s.db).some((m) => m.table === t)).sort()).toEqual(['companion_changes', 'companion_devices', 'companion_meta', 'conversation_turns', 'conversations', 'folders', 'own_emails', 'people'])
-    // The companion's tables are this Mac's own (its paired phone, what that phone has fetched): never carried.
+    expect(all.filter((t) => t !== 'meetings' && !meetingTables(s.db).some((m) => m.table === t)).sort()).toEqual(['companion_changes', 'companion_meta', 'conversation_turns', 'conversations', 'folders', 'own_emails', 'people'])
+    expect(s.db.prepare("SELECT value FROM companion_meta WHERE key = 'epoch'").get()).toBeUndefined()
+    // The export log and any retired pairing data belong to this Mac, not the backup.
     // Own addresses merge by email, like the people records. The remaining tables are carried on their own: a conversation and every turn of it, and folders (test/folders.test.ts)
     expect(carriedTables(s.db)).toEqual([{ table: 'conversations', column: 'id' }, { table: 'conversation_turns', column: 'conversation_id' }, { table: 'folders', column: 'id' }])
   })
@@ -214,19 +216,42 @@ describe('backup file', { timeout: 60_000 }, () => {
     expect(await importBackup({ db: s.db, meetingsDir: tmp(), zip: '/unreadable.zip' })).toEqual({ ok: false, error: 'failed' })
   })
 
-  it('leaves the paired phone and the companion change log out of an export: pairing belongs to this Mac', async () => {
-    const s = fresh(), out = join(tmp(), 'backup.zip')
-    const m = fill(s, 'Paired', 'paired')
-    s.trashMeeting(fill(s, 'Binned', 'binned').id)
-    s.db.prepare('INSERT INTO companion_devices (id, name, public_key, paired_at) VALUES (?, ?, ?, ?)').run('phone-1', 'Test iPhone', 'cHVibGlj', 1)
-    await exportBackup({ db: s.db, meetingsDir: tmp(), out, appVersion: '1' })
+  it('scrubs the backup snapshot, leaving legacy pairing files and database rows intact on disk', async () => {
+    const profile = tmp(), legacy = fresh(profile), out = join(tmp(), 'backup.zip')
+    const m = fill(legacy, 'Paired', 'paired')
+    legacy.trashMeeting(fill(legacy, 'Binned', 'binned').id)
+    const publicKey = 'legacy-test-device-key-marker', epoch = 'legacy-test-epoch-marker'
+    legacy.db.exec('CREATE TABLE companion_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, public_key TEXT NOT NULL, paired_at INTEGER NOT NULL, last_seen INTEGER)')
+    legacy.db.prepare('INSERT INTO companion_devices VALUES (?, ?, ?, ?, ?)').run('phone-1', 'Test iPhone', publicKey, 1, 2)
+    legacy.db.prepare("INSERT INTO companion_meta VALUES ('epoch', ?)").run(epoch)
+    const identity = join(profile, 'companion.json'), uploads = join(profile, 'companion-uploads')
+    mkdirSync(uploads)
+    const staged = join(uploads, 'pending.wav.part')
+    writeFileSync(identity, '{"identity":"legacy-test-identity-marker"}')
+    writeFileSync(staged, 'legacy-test-upload-marker')
+    const localOnly = (db: DatabaseSync) => ({
+      devices: db.prepare('SELECT * FROM companion_devices ORDER BY id').all(),
+      metadata: db.prepare('SELECT * FROM companion_meta ORDER BY key').all(),
+      changes: db.prepare('SELECT * FROM companion_changes ORDER BY seq').all(),
+      identity: readFileSync(identity), staged: readFileSync(staged),
+    })
+    const before = localOnly(legacy.db)
+    const s = fresh(profile)
+    expect(localOnly(s.db)).toEqual(before)
+
+    await exportBackup({ db: s.db, meetingsDir: join(profile, 'meetings'), out, appVersion: '1' })
+    const entries = execFileSync('/usr/bin/unzip', ['-Z1', out], { encoding: 'utf8' })
+    expect(entries).not.toMatch(/companion(?:\.json|-uploads)/)
     const look = tmp()
     await unpack(out, look)
-    const db = new DatabaseSync(join(look, 'yogurt.db'))
-    const names = (db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'companion_%'").all() as Array<{ name: string }>).map((r) => r.name)
-    expect(names).toEqual([])
-    expect(db.prepare('SELECT id FROM meetings').all().map((r) => r.id)).toEqual([m.id])
-    db.close()
+    const file = join(look, 'yogurt.db'), db = new DatabaseSync(file)
+    try {
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'companion\\_%' ESCAPE '\\'").all()).toEqual([])
+      expect(db.prepare('SELECT id FROM meetings').all().map((r) => r.id)).toEqual([m.id])
+    } finally { db.close() }
+    const bytes = readFileSync(file)
+    for (const marker of [publicKey, epoch]) expect(bytes.includes(marker)).toBe(false)
+    expect(localOnly(s.db)).toEqual(before)
   })
 
   it('keeps the successful export result when cleaning its staging directory fails', async () => {

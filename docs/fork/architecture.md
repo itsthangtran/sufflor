@@ -39,12 +39,12 @@ flowchart LR
 
 | Part | Where | Purpose |
 |---|---|---|
-| Identity | `scripts/rebrand.mjs` | User-visible name, bundle ids, Bonjour type, URLs, release feed; rerun after a cherry-pick |
+| Identity | `scripts/rebrand.mjs` | User-visible name, bundle ids, URLs, release feed; rerun after a cherry-pick |
 | Art | `app/src/shared/logo.ts`, `app/build/`, `app/resources/tray*` | Sufflor mark and wordmark |
 | Local signing | `app/scripts/release-mac.sh` with `YOGURT_SIGN_ID='Sufflor Local'` | Stable code signature for local builds ([ADR-004](../decisions/ADR-004-local-signing.md)) |
 | Agent context and docs | `AGENTS.md`, `docs/fork/`, `docs/decisions/` | Excluded from the rebrand |
 
-Sufflor and Yogurt have different bundle ids, data folders, MCP sockets and Bonjour types, so both can run on the same Mac.
+Sufflor and Yogurt have different bundle ids, data folders and MCP sockets, so both can run on the same Mac.
 
 ## Meeting agent
 

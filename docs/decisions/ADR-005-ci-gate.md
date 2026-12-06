@@ -10,7 +10,7 @@ The [CI workflow](../../.github/workflows/ci.yml) runs on pull requests and on p
 
 ## Decision
 
-- The [gate](../../.github/scripts/ci-gate.sh) can skip macOS tests for documentation, license and `ios/` changes. The root README is excluded because the unit tests verify its model credits. If the comparison is unavailable or may be incomplete, run macOS CI.
+- The [gate](../../.github/scripts/ci-gate.sh) can skip macOS tests for documentation and license changes. The root README is excluded because the unit tests verify its model credits. If the comparison is unavailable or may be incomplete, run macOS CI.
 - The `ci` summary is the only required check. It accepts successful macOS tests or a skip explicitly authorized by a successful gate. Individual matrix check names cannot be required because a skipped matrix is reported under its unexpanded name.
 - The ruleset on `main` requires a pull request, an up-to-date branch and the `ci` check, and blocks force-pushes and deletion. Admins can bypass it, but a code push still runs macOS CI.
 

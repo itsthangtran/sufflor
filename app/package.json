@@ -14,11 +14,9 @@
   },
   "dependencies": {
     "@ennuicastr/webrtcaec3.js": "0.3.0",
-    "bonjour-service": "1.4.4",
     "chrono-node": "2.10.3",
     "electron-updater": "6.8.10",
     "ical.js": "2.2.1",
-    "libsodium-wrappers-sumo": "0.8.4",
     "ml-matrix": "6.15.1",
     "node-llama-cpp": "3.22.1",
     "sherpa-onnx-node": "2.0.1"

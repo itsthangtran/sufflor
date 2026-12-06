@@ -9,10 +9,9 @@ Sufflor is a hard fork of [FrigadeHQ/yogurt](https://github.com/FrigadeHQ/yogurt
 | Bundle id | `io.github.itsthangtran.sufflor` | `so.yogurt.app` |
 | Helper ids | `io.github.itsthangtran.sufflor.{audio-helper,mac-helper,mcp}` | `so.yogurt.*` |
 | Data dir | `~/Library/Application Support/Sufflor` | `…/Yogurt` |
-| Bonjour type | `_sufflor._tcp` | `_yogurt._tcp` |
 | Release feed | `itsthangtran/sufflor` (packaged name `sufflor`, so its own updater cache) | `FrigadeHQ/yogurt` |
 
-Internal names stay Yogurt: `YOGURT_*` env vars, `window.yogurt` IPC, `@yogurt/*` packages, `app/native/yogurt-*` folders and binaries, crate names, and identifiers such as `YogurtKit` or `AboutYogurt`. Users never see them, and keeping them makes cherry-picks apply cleanly.
+Internal names stay Yogurt: `YOGURT_*` env vars, `window.yogurt` IPC, `@yogurt/*` packages, `app/native/yogurt-*` folders and binaries, crate names, and identifiers such as `AboutYogurt`. Users never see them, and keeping them makes cherry-picks apply cleanly.
 
 ## Taking changes from upstream
 
@@ -29,7 +28,7 @@ node scripts/rebrand.mjs --check && pnpm -r test
 
 - `node scripts/rebrand.mjs` rewrites the tracked text files in place; `--check` exits 1 and lists files still to rewrite; `--list` prints the file set.
 - `RULES` apply to every line, except lines containing `rebrand:keep` (the README credit line). `FILE_RULES` add per-file rules, each with a case in `scripts/rebrand.test.mjs`.
-- Excluded: `ios/`, `integrations/` except `integrations/mcp/tools.json` (generated from the app's MCP server, which a test compares), `patches/`, the lockfile, licenses, `THIRD_PARTY_NOTICES.md`, `Credits.html`, `catalog/licenses.json`, this file, the script itself, `AGENTS.md`, `CLAUDE.md`, `docs/fork/` and `docs/decisions/`.
+- Excluded: `integrations/` except `integrations/mcp/tools.json` (generated from the app's MCP server, which a test compares), `patches/`, the lockfile, licenses, `THIRD_PARTY_NOTICES.md`, `Credits.html`, `catalog/licenses.json`, this file, the script itself, `AGENTS.md`, `CLAUDE.md`, `docs/fork/` and `docs/decisions/`.
 
 ## Art
 
@@ -44,6 +43,5 @@ There is no Apple Developer ID, so there are no public releases; the release and
 
 ## Known gaps
 
-- Some unsupported desktop runtime and iOS code remains in the tree; only macOS has a supported desktop build, package and test path.
-- `ios/` and `integrations/` keep the Yogurt name; the Yogurt iPhone companion does not pair, because the Bonjour type changed.
+- Some unsupported desktop runtime code remains in the tree; only macOS has a supported desktop build, package and test path.
 - Links derived from the website (the export credit host `github.com`, the menu's `/updates` and `/discord`) are dead until Sufflor has a site.

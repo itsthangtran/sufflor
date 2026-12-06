@@ -34,8 +34,8 @@ cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-ma
 
 ## Fork rules
 
-- **macOS only.** Do not add or fix Windows, Linux or iOS behaviour. That code stays untouched until it is deleted; delete it when a change would otherwise have to keep it working.
-- **Internal names stay Yogurt:** `YOGURT_*` env vars, `window.yogurt`, `@yogurt/*`, `app/native/yogurt-*`, identifiers such as `YogurtKit`. User-visible text says Sufflor.
+- **macOS only.** Do not add or fix Windows or Linux behaviour or reintroduce iOS code. Delete unsupported desktop code when a change would otherwise have to keep it working.
+- **Internal names stay Yogurt:** `YOGURT_*` env vars, `window.yogurt`, `@yogurt/*`, `app/native/yogurt-*`, identifiers such as `AboutYogurt`. User-visible text says Sufflor.
 - **New features live in their own folders** (the agent: `app/src/main/agent/` and a renderer folder), touching existing Yogurt code only where they plug in.
 - **After cherry-picking from upstream, run `node scripts/rebrand.mjs`**: upstream code brings "Yogurt" text with it. The procedure is in `FORK.md`.
 - **Fork docs that name Yogurt on purpose** live where the script does not look: `AGENTS.md`, `CLAUDE.md`, `docs/fork/`, `docs/decisions/`. Elsewhere, add `rebrand:keep` to the line.
@@ -48,7 +48,7 @@ cd app && YOGURT_SIGN_ID='Sufflor Local' YOGURT_NOTARIZE=0 sh scripts/release-ma
 - Run `pnpm -r test` after **any** change, docs included: tests pin README and docs text.
 - Run timing-sensitive tests at normal priority. Under a background-QoS or throttling wrapper, unit tests time out at 5 s and e2e motion specs fail.
 - Locally, e2e on macOS 27 has 6 specs that also fail on upstream, caused by the environment: `agendaCard:6`, `approvedStudies:82`, `permissions:164`, `permissions:192`, `scrubMotion:6`, `widget:663`. Treat any other failure as real.
-- CI: only `.github/workflows/ci.yml` is enabled on the fork. Hosted macOS arm64 runners are often unavailable. Ordinary docs, Markdown, `LICENSE` and `ios/` changes can skip the Mac shards; root `README.md` and code changes cannot. `ci` remains required ([ADR-005](docs/decisions/ADR-005-ci-gate.md)).
+- CI: only `.github/workflows/ci.yml` is enabled on the fork. Hosted macOS arm64 runners are often unavailable. Ordinary docs, Markdown and `LICENSE` changes can skip the Mac shards; root `README.md` and code changes cannot. `ci` remains required ([ADR-005](docs/decisions/ADR-005-ci-gate.md)).
 - `main` is protected: changes go through a pull request whose branch is up to date and whose `ci` check (the CI summary job) passed; only admins can bypass. Run every `gh` command with `-R itsthangtran/sufflor` (gh otherwise picks `upstream`).
 
 ## Pitfalls
