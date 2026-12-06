@@ -96,7 +96,7 @@ it('denies unknown MCP tools by name, and a server joining between the two start
   expect(deny).toEqual(['mcp__x_y', 'mcp__late'])
 })
 
-it('fails the start when a tool that is not MCP joins between the two starts, interceptor or not', async () => {
+it('fails the start when a tool that is not MCP joins between the two starts', async () => {
   await expect(openReadonly({ ...fakeBin('FAKE_OMP_LATE=late_tool'), allow: [], deny: [] })).rejects.toThrow('late_tool')
 })
 
