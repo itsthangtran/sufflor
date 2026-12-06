@@ -13,12 +13,14 @@ import { AddMeetingsDialog } from '../components/AddMeetingsDialog'
 import { keys, onMac } from '../keys'
 import { toasts } from '../components/TrashToast'
 import { StartRecording } from '../components/StartRecording'
+import { FolderContext } from '../agent/FolderContext'
 
 /** A folder's page: its name (click to rename) and its meetings, newest first, as on Meetings */
 export function Folder({ folder, open, onUploaded }: { folder: FolderRow; open: (id: string) => void; onUploaded: (id: string) => void }) {
   const [appearance, setAppearance] = useState(false)
   const [picker, setPicker] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [context, setContext] = useState(false)
   const [emptyActions, setEmptyActions] = useState<HTMLDivElement | null>(null)
   const headerAdd = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
@@ -46,8 +48,10 @@ export function Folder({ folder, open, onUploaded }: { folder: FolderRow; open: 
         <div className="flex flex-wrap items-center gap-2">
           <button id="folder-new-note" disabled={creating} aria-keyshortcuts={onMac() ? 'Meta+N' : 'Control+N'} title={`${t('New note')} (${keys('⌘N')})`} className="workspace-button" onClick={() => void newNote()}>{t('New note')}</button>
           <button ref={headerAdd} aria-haspopup="dialog" className="workspace-button" onClick={e => add(e.currentTarget)}><Plus size={14} aria-hidden="true" />{t('Add meetings')}</button>
+          <button data-testid="folder-agent-context-open" className="workspace-button" onClick={() => setContext(true)}>{t('Agent context')}</button>
         </div>
       </div>
+      {context && <FolderContext folderId={folder.id} onDone={() => setContext(false)} />}
       {picker && <AddMeetingsDialog folder={folder} onDone={closePicker} />}
       {appearance && <FolderAppearanceDialog folder={folder} onDone={() => setAppearance(false)} />}
       {past.failed && !!past.cards?.length && <InlineError testId="meetings-read-error" retry={past.retry} />}

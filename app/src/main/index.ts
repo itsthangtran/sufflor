@@ -747,7 +747,8 @@ app.whenReady().then(() => {
   const asrNow = () => { const i = setup.installed(); return i && asrFor(i, spokenSetting(loadSettings(settingsFile))) }
   // Abort notes before any recording path can warm speech (including capture restarts and Resume).
   onMeetingStart(() => queue.recordingChanged())
-  const meetingAgent = startMeetingAgent({ win: () => win, userData: userDataDir(), fake: isFake() })
+  // foldersChanged is declared further down; the agent calls it only after startup
+  const meetingAgent = startMeetingAgent({ win: () => win, userData: userDataDir(), fake: isFake(), store, changed: () => foldersChanged() })
   // after a pause, line times continue from the resumed part, so shift the clock by the gap
   onMeetingStart((m) => meetingAgent.started({ id: m.id, startedAt: m.resume ? m.resume.startedAt - m.resume.startMs : m.startedAt }))
   onMeetingStop((m) => meetingAgent.stopped(m.id))

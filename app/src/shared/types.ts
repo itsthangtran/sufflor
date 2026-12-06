@@ -36,17 +36,19 @@ export type MeetingCard = StoredMeetingCard & { paused?: true }
 export type YogurtApi = {
   reportRendererError(report: RendererError): void
   platform: NodeJS.Platform
-  /** the meeting agent (main/agent): projects, model, omp path, cards and live events */
+  /** the meeting agent (main/agent): shared settings, a meeting's folder, folder context, cards and live events */
   agent: {
-    status(): Promise<{ fake: boolean; omp: string | null; project: string | null; projects: string[]; model: string | null } | null>
+    status(): Promise<{ fake: boolean; omp: string | null; model: string | null } | null>
     models(): Promise<string[] | null>
     setModel(model: string | null): Promise<boolean>
     setOmpPath(path: string): Promise<boolean>
-    openMcpAllow(): Promise<boolean>
+    mcpTools(): Promise<{ tools: { name: string; allowed: boolean }[] } | { error: string } | null>
+    setMcpAllow(names: string[]): Promise<boolean>
     template(): Promise<string>
-    readProject(name: string): Promise<string | null>
-    saveProject(name: string, markdown: string): Promise<{ ok: true } | { error: string } | null>
-    selectProject(name: string): Promise<boolean>
+    folderContext(folderId: string): Promise<string | null>
+    saveFolderContext(folderId: string, markdown: string): Promise<{ ok: true } | { error: string } | null>
+    meetingFolder(meetingId: string): Promise<{ folder: { id: string; name: string } | null; folders: { id: string; name: string }[]; error: string | null } | null>
+    setMeetingFolder(meetingId: string, folderId: string): Promise<boolean>
     cards(meetingId: string): Promise<AgentCard[] | null>
     rate(meetingId: string, cardId: string, rating: 'useful' | 'wrong', reason: string | null): Promise<boolean>
     briefRead(meetingId: string): Promise<string | null>

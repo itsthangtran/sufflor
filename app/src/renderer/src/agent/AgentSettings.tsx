@@ -2,74 +2,66 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_MODEL } from '../../../shared/agent'
 
-type Status = { fake: boolean; omp: string | null; project: string | null; projects: string[]; model: string | null }
-type Editing = { name: string; markdown: string; error?: string }
+type Status = { fake: boolean; omp: string | null; model: string | null }
+type Tools = { tools: { name: string; allowed: boolean }[] } | { error: string }
 
-/** omp path, model, allowed MCP tools, and the project picker and editor */
-export function AgentSettings({ status, onChange }: { status: Status; onChange: () => void }) {
+/** Settings → Agent: the omp path, the model and the MCP tools the agent may call, shared by every meeting */
+export function AgentSettings({ active }: { active: boolean }) {
   const agent = window.yogurt.agent
-  const [models, setModels] = useState<string[]>([])
-  const [editing, setEditing] = useState<Editing | null>(null)
+  const [status, setStatus] = useState<Status | null>(null)
+  const [models, setModels] = useState<string[] | null>(null)
   const [ompPath, setOmpPath] = useState('')
   const [ompError, setOmpError] = useState(false)
-  const hasOmp = !!status.omp || status.fake
-  useEffect(() => { if (hasOmp) void agent.models().then((m) => setModels(m ?? [])) }, [hasOmp])
+  const [tools, setTools] = useState<Tools | 'loading' | null>(null)
+  const refresh = () => void agent.status().then(setStatus)
+  // Settings search renders every page at once: nothing here may look for or start omp until the page is shown
+  useEffect(() => { if (active && !status) refresh() }, [active])
+  const hasOmp = !!status && (!!status.omp || status.fake)
+  useEffect(() => { if (active && hasOmp && !models) void agent.models().then((m) => setModels(m ?? [])) }, [active, hasOmp])
 
-  const save = async () => {
-    if (!editing) return
-    const r = await agent.saveProject(editing.name, editing.markdown)
-    if (!r) return setEditing({ ...editing, error: 'Use a name of letters, digits, spaces, dots, dashes or underscores' })
-    if ('error' in r) return setEditing({ ...editing, error: r.error })
-    await agent.selectProject(editing.name)
-    setEditing(null)
-    onChange()
+  const findTools = async () => {
+    setTools('loading')
+    setTools((await agent.mcpTools()) ?? { error: 'Could not list the MCP tools' })
+  }
+  const toggle = (name: string, allowed: boolean) => {
+    if (!tools || tools === 'loading' || 'error' in tools) return
+    const next = tools.tools.map((x) => (x.name === name ? { ...x, allowed } : x))
+    setTools({ tools: next })
+    void agent.setMcpAllow(next.filter((x) => x.allowed).map((x) => x.name)).then((ok) => { if (!ok) setTools({ error: 'Could not save the allowed tools' }) })
   }
 
   return (
-    <div data-testid="agent-settings" className="agent-settings flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div data-testid="agent-omp" className="flex flex-wrap items-center gap-2">
-          {!hasOmp ? (
-            <>
-              <p className="text-[12px]">Oh My Pi (omp) was not found. Install it, or enter the path to the omp binary.</p>
-              <input aria-label="Path to omp" value={ompPath} onChange={(e) => { setOmpPath(e.target.value); setOmpError(false) }} placeholder="/Users/you/.bun/bin/omp" />
-              {ompError && <p className="agent-card-warning text-[12px]">Not an executable file</p>}
-              <button type="button" className="workspace-button" onClick={async () => { if (await agent.setOmpPath(ompPath)) onChange(); else setOmpError(true) }}>Save</button>
-            </>
-          ) : (
-            <>
-              <select data-testid="agent-model" aria-label="Model" value={status.model ?? ''} onChange={async (e) => { await agent.setModel(e.target.value || null); onChange() }}>
-                <option value="">{`Default (${DEFAULT_MODEL})`}</option>
-                {models.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-              <button type="button" className="workspace-button shrink-0" title="Opens the list of read-only MCP tools the agent may call" onClick={() => void agent.openMcpAllow()}>Allowed MCP tools</button>
-            </>
-          )}
+    <div data-testid="settings-agent" className="settings-group">
+      {status && <>
+        <div data-testid="agent-omp" className="settings-row flex flex-wrap items-center gap-2">
+          <p className="settings-label">Oh My Pi (omp)</p>
+          <p className="settings-description">{status.fake ? 'Fake mode' : status.omp ?? 'Not found'}</p>
+          <input aria-label="Path to omp" value={ompPath} onChange={(e) => { setOmpPath(e.target.value); setOmpError(false) }} placeholder="/Users/you/.bun/bin/omp" />
+          <button type="button" className="workspace-button" onClick={async () => { if (await agent.setOmpPath(ompPath)) refresh(); else setOmpError(true) }}>Save</button>
+          {ompError && <p className="agent-card-warning text-[12px]">Not an executable file</p>}
         </div>
-
-        <div data-testid="agent-project" className="flex items-center gap-2">
-          <select aria-label="Project" value={status.project ?? ''} onChange={async (e) => { await agent.selectProject(e.target.value); onChange() }}>
-            {!status.project && <option value="">Choose a project</option>}
-            {status.projects.map((p) => <option key={p} value={p}>{p}</option>)}
+        <div className="settings-row flex flex-wrap items-center gap-2">
+          <label htmlFor="agent-model" className="settings-label">Model</label>
+          <select id="agent-model" data-testid="agent-model" aria-label="Model" value={status.model ?? ''} onChange={async (e) => { await agent.setModel(e.target.value || null); refresh() }}>
+            <option value="">{`Default (${DEFAULT_MODEL})`}</option>
+            {(models ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <button type="button" className="workspace-button shrink-0" disabled={!status.project} onClick={async () => {
-            if (status.project) setEditing({ name: status.project, markdown: (await agent.readProject(status.project)) ?? '' })
-          }}>Edit</button>
-          <button type="button" className="workspace-button shrink-0" onClick={async () => setEditing({ name: '', markdown: await agent.template() })}>New project</button>
+          <p className="settings-description">Applies from the next recording.</p>
         </div>
-      </div>
-
-      {editing && (
-        <div data-testid="agent-project-editor" className="flex flex-col gap-2">
-          <input aria-label="Project name" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value, error: undefined })} />
-          <textarea aria-label="Project context" rows={14} value={editing.markdown} onChange={(e) => setEditing({ ...editing, markdown: e.target.value, error: undefined })} />
-          {editing.error && <p data-testid="agent-project-error" className="agent-card-warning text-[12px]">{editing.error}</p>}
-          <div className="flex gap-2">
-            <button type="button" className="workspace-button primary" onClick={() => void save()}>Save</button>
-            <button type="button" className="workspace-button" onClick={() => setEditing(null)}>Cancel</button>
-          </div>
+        <div data-testid="agent-mcp" className="settings-row flex flex-col items-start gap-2">
+          <p className="settings-label">MCP tools</p>
+          <p className="settings-description">Only allow tools that read. The agent never needs tools that write.</p>
+          <button type="button" data-testid="agent-mcp-find" className="workspace-button" disabled={tools === 'loading'} onClick={() => void findTools()}>Find MCP tools</button>
+          {tools === 'loading' ? <p className="text-[12px] text-muted">Looking for tools…</p>
+            : tools && 'error' in tools ? <p className="agent-card-warning text-[12px]">{tools.error}</p>
+            : tools && !tools.tools.length ? <p className="text-[12px] text-muted">No MCP tools found in your Oh My Pi setup.</p>
+            : tools?.tools.map((x) => (
+              <label key={x.name} className="flex items-center gap-2 text-[12px]">
+                <input type="checkbox" data-testid={`agent-mcp-tool-${x.name}`} checked={x.allowed} onChange={(e) => toggle(x.name, e.target.checked)} />{x.name}
+              </label>
+            ))}
         </div>
-      )}
+      </>}
     </div>
   )
 }

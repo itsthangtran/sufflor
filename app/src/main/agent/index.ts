@@ -1,20 +1,29 @@
+import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute } from 'node:path'
-import { type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from 'electron'
+import { basename, isAbsolute, join } from 'node:path'
+import { type BrowserWindow, type IpcMainInvokeEvent, ipcMain } from 'electron'
 import { type AgentEvent, DEFAULT_MODEL, type Project } from '../../shared/agent'
 import { isId } from '../ipcArgs'
-import type { Segment } from '../store'
+import type { Segment, Store } from '../store'
 import { BRIEF_MAX, BRIEF_SYSTEM_PROMPT, prepareBrief } from './brief'
 import { fakeSession } from './fakeSession'
-import { ensureAllow, listProjects, overlayPath, projectName, readAllow, readBrief, readCards, readProject, readState, writeBrief, writeCards, writePromptFile, writeProject, writeState } from './files'
-import { findOmp, openReadonly, runnable } from './omp'
+import { agentDir, overlayPath, readAllow, readBrief, readCards, readState, writeAllow, writeBrief, writeCards, writePromptFile, writeState } from './files'
+import { resolveAgentFolder } from './folder'
+import { findOmp, ompArgs, openOmp, openReadonly, runnable } from './omp'
 import { parseProject, PROJECT_TEMPLATE } from './project'
 import { readReplay, scheduleReplay } from './replay'
 import { createAgent } from './runner'
 
 const MODEL = /^[\w.-]+\/[\w.:@-]+$/
 
-export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefined; userData: string; fake: boolean }) {
+type FolderRef = { id: string; name: string }
+type ToolList = { tools: { name: string; allowed: boolean }[] } | { error: string }
+
+export function startMeetingAgent(d: {
+  win: () => BrowserWindow | null | undefined; userData: string; fake: boolean
+  store: Pick<Store, 'folderContext' | 'setFolderContext' | 'agentFolder' | 'setAgentFolder' | 'contextFolders' | 'foldersOf' | 'folder' | 'meeting'>
+  changed: () => void
+}) {
   const send = (e: AgentEvent) => d.win()?.webContents.send('agent:event', e)
   // the login-shell lookup is slow and synchronous: once, until the path changes
   let bin: string | null | undefined
@@ -22,7 +31,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   const deny: string[] = [] // grows when omp offers unknown tools; kept for the app's lifetime
   const start = (repos: string[], promptFile: string) => {
     const b = ompBin()
-    if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in the Agent tab.')
+    if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in Settings → Agent.')
     return openReadonly({ bin: b, repos, overlayFile: overlayPath(d.userData), promptFile, model: readState(d.userData).model ?? DEFAULT_MODEL, allow: readAllow(d.userData), deny, onLog: (l) => console.info('OMP', l) })
   }
   const open = async (project: Project, brief = false) => {
@@ -36,17 +45,26 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   let active: { id: string; startedAt: number } | null = null
   let cancelReplay: (() => void) | undefined
 
+  /** the meeting's folder and its parsed context; only recording and Prepare save a new pin, never opening a note */
+  const meetingProject = (meetingId: string, save: boolean): { project: Project; folder: FolderRef } | { error: string; folder: FolderRef } | { choose: FolderRef[] } => {
+    const r = resolveAgentFolder({ pinned: d.store.agentFolder(meetingId), meetingFolderIds: d.store.foldersOf(meetingId).map((f) => f.id), contextFolders: d.store.contextFolders() })
+    if ('choose' in r) return r
+    const folder = { id: r.folder.id, name: r.folder.name }
+    if (r.pin && save) { d.store.setAgentFolder(meetingId, folder.id); d.changed() }
+    const parsed = parseProject(folder.name, r.folder.context, homedir())
+    return 'error' in parsed ? { error: parsed.error, folder } : { project: parsed.project, folder }
+  }
+
   const begin = () => {
     if (!active) return
     const a = active
     void agent.stop(a.id)
     cancelReplay?.()
     cancelReplay = undefined
-    const state = readState(d.userData)
-    if (!state.project) { send({ t: 'status', meetingId: a.id, status: 'error', message: 'Choose a project for this meeting' }); return }
-    const parsed = parseProject(state.project, readProject(d.userData, state.project) ?? '', homedir())
-    if ('error' in parsed) { send({ t: 'status', meetingId: a.id, status: 'error', message: parsed.error }); return }
-    agent.start(a.id, parsed.project, a.startedAt, readCards(d.userData, a.id), readBrief(d.userData, a.id))
+    const r = meetingProject(a.id, true)
+    if ('choose' in r) { send({ t: 'status', meetingId: a.id, status: 'error', message: 'Choose a folder for this meeting' }); return }
+    if ('error' in r) { send({ t: 'status', meetingId: a.id, status: 'error', message: r.error }); return }
+    agent.start(a.id, r.project, a.startedAt, readCards(d.userData, a.id), readBrief(d.userData, a.id))
     const replay = process.env.YOGURT_AGENT_REPLAY
     if (replay) cancelReplay = scheduleReplay(readReplay(replay), Number(process.env.YOGURT_AGENT_REPLAY_SPEED ?? 1), (l) => agent.final({ ...l, meetingId: a.id }))
   }
@@ -64,8 +82,7 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
 
   ipcMain.handle('agent:status', (e) => {
     if (!ours(e)) return null
-    const s = readState(d.userData)
-    return { fake: d.fake, omp: d.fake ? null : ompBin(), project: s.project, projects: listProjects(d.userData), model: s.model }
+    return { fake: d.fake, omp: d.fake ? null : ompBin(), model: readState(d.userData).model }
   })
   ipcMain.handle('agent:models', async (e) => {
     if (!ours(e)) return null
@@ -76,7 +93,6 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
   ipcMain.handle('agent:model:set', (e, model: unknown) => {
     if (!ours(e) || !(model === null || (typeof model === 'string' && model.length <= 200 && MODEL.test(model)))) return false
     writeState(d.userData, { ...readState(d.userData), model })
-    begin()
     return true
   })
   ipcMain.handle('agent:omp:set', (e, path: unknown) => {
@@ -87,20 +103,58 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
     bin = undefined
     return true
   })
-  ipcMain.handle('agent:mcp:open', async (e) => ours(e) && (await shell.openPath(ensureAllow(d.userData))) === '')
+  let tools: Promise<ToolList> | null = null // one omp start at a time
+  const listTools = async (): Promise<ToolList> => {
+    const b = ompBin()
+    if (!b) throw new Error('Oh My Pi (omp) was not found. Set its path in Settings → Agent.')
+    // omp shows MCP tools as bash commands unless tools.commands is off, and joins servers slower than 250 ms later
+    // unless startupTimeoutMs is 0. This process never gets a prompt, so no tool can run in it.
+    const overlay = join(agentDir(d.userData), 'omp-list.yml')
+    writeFileSync(overlay, 'tools:\n  commands: false\nasync:\n  enabled: false\nmcp:\n  enableProjectConfig: false\n  startupTimeoutMs: 0\n')
+    const s = await openOmp({ bin: b, cwd: homedir(), readyTimeoutMs: 35_000, onLog: (l) => console.info('OMP', l), args: ompArgs({ repos: [homedir()], overlay, promptFile: writePromptFile(d.userData) }) })
+    let offered: string[]
+    try {
+      const dump = ((await s.request({ type: 'get_state' })).data as { dumpTools?: { name: string }[] } | undefined)?.dumpTools ?? []
+      offered = dump.map((t) => t.name).filter((n) => n.startsWith('mcp__'))
+    } finally { await s.close() }
+    const allow = readAllow(d.userData)
+    return { tools: [...new Set([...allow, ...offered])].sort().map((name) => ({ name, allowed: allow.includes(name) })) }
+  }
+  ipcMain.handle('agent:mcp:list', (e) => {
+    if (!ours(e)) return null
+    if (d.fake) return { tools: [] }
+    tools ??= listTools().catch((err) => ({ error: err instanceof Error ? err.message : String(err) })).finally(() => { tools = null })
+    return tools
+  })
+  ipcMain.handle('agent:mcp:set', (e, names: unknown) => {
+    if (!ours(e) || !Array.isArray(names) || names.length > 500 || !names.every((n) => typeof n === 'string' && /^mcp__[A-Za-z0-9_.-]+$/.test(n))) return false
+    writeAllow(d.userData, names)
+    return true
+  })
   ipcMain.handle('agent:template', (e) => (ours(e) ? PROJECT_TEMPLATE : null))
-  ipcMain.handle('agent:project:read', (e, name: unknown) => (ours(e) && projectName(name) ? readProject(d.userData, name) : null))
-  ipcMain.handle('agent:project:save', (e, name: unknown, markdown: unknown) => {
-    if (!ours(e) || !projectName(name) || typeof markdown !== 'string' || markdown.length > 50_000) return null
-    const parsed = parseProject(name, markdown, homedir())
+  ipcMain.handle('agent:folder-context', (e, folderId: unknown) => (ours(e) && isId(folderId) ? d.store.folderContext(folderId) : null))
+  ipcMain.handle('agent:folder-context:save', (e, folderId: unknown, markdown: unknown) => {
+    if (!ours(e) || !isId(folderId) || typeof markdown !== 'string' || markdown.length > 50_000) return null
+    const folder = d.store.folder(folderId)
+    if (!folder) return null
+    if (!markdown.trim()) { d.store.setFolderContext(folderId, null); return { ok: true } }
+    const parsed = parseProject(folder.name, markdown, homedir())
     if ('error' in parsed) return { error: parsed.error }
-    writeProject(d.userData, name, markdown)
+    d.store.setFolderContext(folderId, markdown)
     return { ok: true }
   })
-  ipcMain.handle('agent:project:select', (e, name: unknown) => {
-    if (!ours(e) || !projectName(name) || !listProjects(d.userData).includes(name)) return false
-    writeState(d.userData, { ...readState(d.userData), project: name })
-    begin()
+  ipcMain.handle('agent:meeting-folder', (e, meetingId: unknown) => {
+    if (!ours(e) || !isId(meetingId) || !d.store.meeting(meetingId)) return null
+    const r = meetingProject(meetingId, false)
+    if ('choose' in r) return { folder: null, folders: r.choose, error: null }
+    return { folder: r.folder, folders: d.store.contextFolders().map(({ id, name }) => ({ id, name })), error: 'error' in r ? r.error : null }
+  })
+  ipcMain.handle('agent:meeting-folder:set', (e, meetingId: unknown, folderId: unknown) => {
+    if (!ours(e) || !isId(meetingId) || !isId(folderId) || !d.store.meeting(meetingId)) return false
+    if (!d.store.contextFolders().some((f) => f.id === folderId)) return false
+    d.store.setAgentFolder(meetingId, folderId)
+    d.changed()
+    if (active?.id === meetingId) begin()
     return true
   })
   ipcMain.handle('agent:cards', (e, meetingId: unknown) => {
@@ -141,13 +195,12 @@ export function startMeetingAgent(d: { win: () => BrowserWindow | null | undefin
     send({ t: 'brief', meetingId, status: 'preparing' })
     const t0 = Date.now()
     try {
-      const state = readState(d.userData)
-      if (!state.project) throw new Error('Choose a project for this meeting')
-      const parsed = parseProject(state.project, readProject(d.userData, state.project) ?? '', homedir())
-      if ('error' in parsed) throw new Error(parsed.error)
-      const session = await open(parsed.project, true)
+      const r = meetingProject(meetingId, true)
+      if ('choose' in r) throw new Error('Choose a folder for this meeting')
+      if ('error' in r) throw new Error(r.error)
+      const session = await open(r.project, true)
       let markdown: string
-      try { markdown = await prepareBrief({ session, agenda, project: parsed.project }) } finally { await session.close().catch(() => {}) }
+      try { markdown = await prepareBrief({ session, agenda, project: r.project }) } finally { await session.close().catch(() => {}) }
       writeBrief(d.userData, meetingId, markdown)
       agent.setBrief(meetingId, markdown)
       console.info('AGENT', `brief ${Date.now() - t0} ms`)

@@ -1,4 +1,5 @@
 import { ModelsSettings } from '../components/ModelsSettings'
+import { AgentSettings } from '../agent/AgentSettings'
 import type { SettingsSection } from '../../../shared/routes'
 import { TRASH_DAYS } from '../../../shared/trash'
 import { sectionFor, sections } from '../settingsSections'
@@ -387,6 +388,7 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
           <p className="settings-privacy">{t("Meetings you remove stay in the Trash for {count} days, then they're deleted for good.", { count: TRASH_DAYS })}</p>
           <p className="settings-privacy"><Lock size={12} aria-hidden="true" />{t('Sufflor stores your meetings, notes and audio on this computer.')}</p>
         </>)}
+        {page('agent', () => <AgentSettings active={section === 'agent'} />)}
         {page('beta', () => <>
           <p data-testid="settings-beta-intro" className="settings-description settings-beta-intro">{t('Try things we’re still working on. They may change or have rough edges.')}</p>
           <div className="settings-group"><LoadingContent pending={!prefs} testId="settings-loading">
