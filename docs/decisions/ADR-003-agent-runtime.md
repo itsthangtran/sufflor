@@ -25,7 +25,7 @@ The proof of concept measured speech to suggestion at 9.7 s p50, almost all of i
   - allows `task` and the MCP tools the owner lists in `<Sufflor data>/agent/mcp-allow.txt` (empty by default; Settings → Agent writes it);
   - denies by name every other tool the session offers that is not read-only: a fixed list (`edit`, `write`, `bash`, `eval`, `ast_edit`, `lsp`, `github`, …) plus any name found in `get_state`'s tool list at start, after which OMP is restarted once with the longer list;
   - sets `async.enabled: false`, so a scout finishes inside its turn;
-  - sets `tools.commands: false` and `mcp.startupTimeoutMs: 0`, so MCP tools are top-level tools and every server has joined before the tool list is read. Without them omp 19 offers MCP tools only as `bash` commands, and a server joining after 250 ms escapes the name check (found 2026-12-06).
+  - blocks every MCP tool that is not allowed with a `toolInterceptor` rule, which omp checks on every call, in yolo subagents too, so a tool from a server that joins after the start-up check stays blocked. When the owner allows MCP tools it also sets `tools.commands: false`; without it omp 19 offers MCP tools only as `bash` commands, which stay denied. Allowed MCP tools need omp 19.4.1 or newer (found 2026-12-06).
 
   Names matter because OMP runs `task` subagents in `yolo` approval mode, where only an explicit `deny` holds; `--no-ui` refusal protects only the main agent.
 - **Trace:** built from OMP's own events: `tool_execution_start` and `tool_execution_end`, plus `subagent_event` frames.
@@ -56,7 +56,7 @@ A spike shows any of these:
 
 ## Spike result (2026-12-05)
 
-omp 19.4.4, macOS 27.2.1. Tools outside the read-only list were refused in the main agent and in a task subagent; at start, no tools had to be denied beyond the fixed list. MCP: no `mcp__context7_query_docs` call ran in the main agent or in a subagent. Even 20 s after start, `get_state` lists no MCP tools in the RPC session. Subagent tool events streamed over RPC and ended before `prompt_result`. Later finding (omp 19.4.5): the MCP tools were loaded, but only as `bash` commands; with `tools.commands: false` an allowed MCP tool runs and the others are refused in the main agent and in subagents.
+omp 19.4.4, macOS 27.2.1. Tools outside the read-only list were refused in the main agent and in a task subagent; at start, no tools had to be denied beyond the fixed list. MCP: no `mcp__context7_query_docs` call ran in the main agent or in a subagent. Even 20 s after start, `get_state` lists no MCP tools in the RPC session. Subagent tool events streamed over RPC and ended before `prompt_result`. Later finding (omp 19.4.5): the MCP tools were loaded, but only as `bash` commands. With `tools.commands: false`, a server that connects late adds tools that no name-based deny covers, and a yolo subagent ran one. The interceptor rule blocked those tools in the main agent and in a subagent, while an allowed MCP tool ran in both.
 
 Start-up took about 0.35 s. One scout turn took:
 

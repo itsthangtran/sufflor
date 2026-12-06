@@ -6,6 +6,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\n')
 const cfg = process.argv.indexOf('--config')
 const overlay = cfg >= 0 ? readFileSync(process.argv[cfg + 1], 'utf8') : ''
 let hanging = null
+if (process.argv.includes('--version')) { process.stdout.write(`omp/${process.env.FAKE_OMP_VERSION ?? '19.4.5'}\n`); process.exit(0) }
 
 out({ type: 'ready', protocolVersion: 1, supportedProtocolVersions: [1, 2] })
 
