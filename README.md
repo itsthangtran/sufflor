@@ -12,7 +12,7 @@ Transcription uses Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0) for the 25 languages
 
 ## Build from source
 
-There are no signed releases yet. See [docs/building.md](docs/building.md) for the toolchain and development builds.
+Sufflor runs on Apple Silicon Macs with macOS 14.4 or later. There are no public releases yet. See [docs/building.md](docs/building.md) for the toolchain and development builds.
 
 Local Mac builds are signed with a self-signed `Sufflor Local` code-signing identity (create it once in Keychain Access, set Code Signing to Always Trust), so macOS keeps its microphone and screen permissions across rebuilds:
 

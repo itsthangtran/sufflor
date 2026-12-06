@@ -11,7 +11,7 @@ Sufflor started as a soft fork: rebrand with a script, keep hand edits to a few 
 ## Decision
 
 - **Sufflor owns its code.** Upstream files are edited directly. There are no regular upstream merges; a fix or feature from upstream is cherry-picked when it is worth it.
-- **macOS only.** Windows, Linux and iOS code stays in the tree untouched during the proof of concept. It is deleted later, or when a change would otherwise have to keep it working.
+- **macOS only.** CI, local builds and packaging support only macOS. Retire unsupported runtime and companion code separately so packaging changes do not obscure Mac runtime or data regressions.
 - **The rebrand is done.** `scripts/rebrand.mjs` stays as a helper: run it after a cherry-pick, because upstream code brings "Yogurt" text with it.
 - **Internal names stay Yogurt:** `YOGURT_*` environment variables, `window.yogurt`, `@yogurt/*` packages, `app/native/yogurt-*` helpers and code identifiers. Renaming them gives users nothing and makes every cherry-pick conflict.
 - **New features live in their own folders** (for the agent: `app/src/main/agent/` and a renderer folder). That keeps them readable and testable, not mergeable.
@@ -19,7 +19,7 @@ Sufflor started as a soft fork: rebrand with a script, keep hand edits to a few 
 ## Alternatives
 
 - **Soft fork with merges** (the previous decision). Rejected: it blocks UI changes, and the merge and rebrand rules cost more than they return for a single-user proof of concept.
-- **Strip Windows, Linux and iOS first.** Rejected for now: it breaks tests that pin that code and adds no user value.
+- **Strip every unsupported platform in one change.** Rejected: separating packaging, desktop runtime and phone removal makes Mac regressions easier to isolate and revert.
 - **A separate agent app that reads Yogurt over its MCP server.** Rejected: the user wants to change Yogurt's UI, and the suggestion panel belongs next to the transcript.
 
 ## Consequences

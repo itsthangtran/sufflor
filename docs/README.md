@@ -4,13 +4,9 @@ Sufflor records your microphone and call audio, transcribes the meeting, and wri
 
 ## Install
 
-There are no Sufflor releases yet: build it with [Build and run locally](building.md), and the steps below apply to the app you build. Every computer needs at least 8 GB of memory.
+Sufflor requires an Apple Silicon Mac with macOS 14.4 or later and at least 8 GB of memory. There are no public releases yet: [build a signed DMG](building.md#build-an-installer), open it, drag Sufflor into Applications, then open it from Applications.
 
-- **Mac:** Apple Silicon, macOS 14.4 or later. Open the DMG, drag Sufflor into Applications, then open it from Applications.
-- **Windows:** Windows 10 version 2004 or later, x64. Run the `.exe` installer.
-- **Linux:** x64, Ubuntu 22.04 or a compatible newer system, with PulseAudio or PipeWire. Make the `.AppImage` executable in its file properties, then open it. If it doesn't open, install FUSE 2 first: `sudo apt install libfuse2` on Ubuntu 22.04, `sudo apt install libfuse2t64` on 24.04 and newer. GNOME needs the AppIndicator extension to show the tray icon.
-
-On first run, Sufflor downloads the models it needs. Windows and Linux also check transcription speed; a computer that can't transcribe live still records, and its meetings are transcribed right after they end. Where only a small speech model keeps up live, meetings in other languages are transcribed right after they end with a better one. Recording works as soon as setup finishes. The notes model keeps downloading in the background, and notes and questions work offline once it's in. Calendar access and speaker names from calls are available on Mac only.
+On first run, Sufflor downloads the models it needs. Recording works as soon as setup finishes. The notes model keeps downloading in the background; notes and questions work offline once it is ready.
 
 ## Mac permissions
 
@@ -24,43 +20,23 @@ The other permissions are optional:
 
 If a permission is off, use its button in Sufflor's Settings to open the right system pane. After changing it, return to Sufflor. Recording always waits for your click.
 
-## Linux: Bluetooth headsets
-
-With PipeWire, a Bluetooth headset switches from music mode to hands-free mode when an app records from its microphone. The headset's sound output is rebuilt during the switch, so the call app can lose its devices for a moment, and both sides sound lower quality while hands-free is on. Sufflor keeps recording through the switch.
-
-If your call keeps dropping its devices, turn the automatic switch off and use your computer's built-in microphone. Create `~/.config/wireplumber/wireplumber.conf.d/51-no-bt-autoswitch.conf` with:
-
-```
-wireplumber.settings = {
-  bluetooth.autoswitch-to-headset-profile = false
-}
-```
-
-Then run `systemctl --user restart wireplumber` and reconnect the headset. This is for WirePlumber 0.5 and newer (`wireplumber --version`). On 0.4, set `["media-role.use-headset-profile"] = false` in `bluetooth_policy.policy` in a copy of `policy.lua.d/10-default-policy.lua` under `~/.config/wireplumber/`.
-
 ## Privacy
 
 Audio, transcripts, notes, and questions are processed locally. Sufflor does not upload your meetings, and there is no telemetry.
 
-Sufflor connects to the internet to download models from Hugging Face, to get Apple's optional on-device speech assets (on a Mac), and to check GitHub for updates. After setup it keeps downloading in the background: first a smaller notes model, then the best one your computer can run, which can be large (about 14 GB on a Mac with 64 GB of memory, about 63 GB with 96 GB or more). Updates download in the background and install when you quit. Links open in your browser. Copying and exporting does not upload your content.
+Sufflor connects to the internet to download models from Hugging Face and get Apple's optional on-device speech assets. After setup it keeps downloading in the background: first a smaller notes model, then the best one your computer can run, which can be large (about 14 GB on a Mac with 64 GB of memory, about 63 GB with 96 GB or more). Local builds do not check for app updates. Links open in your browser. Copying and exporting does not upload your content.
 
 If you [connect an AI app](#connect-an-ai-app), it may send what it reads to its own online model.
 
 ## Your data
 
-Meetings, recordings, settings and downloaded models live here:
-
-| Computer | Folder |
-| --- | --- |
-| Mac | `~/Library/Application Support/Sufflor` |
-| Windows | `%APPDATA%\Sufflor` |
-| Linux | `~/.config/Sufflor` (or `$XDG_CONFIG_HOME/Sufflor` if set) |
+Meetings, recordings, settings and downloaded models live in `~/Library/Application Support/Sufflor`.
 
 ## Backup and restore
 
 Finish any recording, then open **Settings → Backup** to export your meetings and audio to one ZIP file. Meetings in the Trash are not included.
 
-Import a backup from the same section. It adds meetings that are missing and leaves existing meetings unchanged. Backups work across Mac, Windows and Linux.
+Import a backup from the same section. It adds meetings that are missing and leaves existing meetings unchanged. Existing portable backup ZIPs can still be imported.
 
 ## Connect an AI app
 
@@ -70,7 +46,7 @@ Access is off by default. A connected AI app may send what it reads to its own o
 
 ## Uninstall
 
-Quit Sufflor first. On Mac, move Sufflor from Applications to the Trash. On Windows, uninstall it from Settings → Apps. On Linux, delete the AppImage.
+Quit Sufflor, then move it from Applications to the Trash.
 
 Removing the app keeps your data. To remove that too, export a backup if you want one, then delete the Sufflor data folder listed above. This permanently removes your local meetings, recordings, settings and models.
 
