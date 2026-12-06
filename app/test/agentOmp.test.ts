@@ -1,8 +1,8 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, matchesGlob } from 'node:path'
 import { expect, it } from 'vitest'
-import { findOmp, type Frame, mcpBlockGlobs, ompArgs, openOmp, openReadonly, readonlyOverlay, STATIC_DENY, unsafeTools } from '../src/main/agent/omp'
+import { findOmp, type Frame, hasInterceptor, mcpBlockGlobs, ompArgs, openOmp, openReadonly, readonlyOverlay, STATIC_DENY, unsafeTools } from '../src/main/agent/omp'
 
 const fake = join(__dirname, 'fixtures/agent/fake-omp.mjs')
 const open = () => openOmp({ bin: process.execPath, args: [fake], cwd: tmpdir() })
@@ -79,17 +79,38 @@ it('blocks every MCP tool name except the allowed ones', () => {
   expect(blocked('read')).toBe(false)
 })
 
-it('denies unknown MCP tools by name, and a server joining between the two starts does not fail the start', async () => {
+const fakeBin = (env = '') => {
   const dir = mkdtempSync(join(tmpdir(), 'fake-omp-'))
   const bin = join(dir, 'omp')
-  writeFileSync(bin, `#!/bin/sh\nFAKE_OMP_LATE=1 exec "${process.execPath}" "${fake}" "$@"\n`)
+  writeFileSync(bin, `#!/bin/sh\n${env} exec "${process.execPath}" "${fake}" "$@"\n`)
   chmodSync(bin, 0o755)
   writeFileSync(join(dir, 'p.md'), '')
+  return { bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md') }
+}
+
+it('denies unknown MCP tools by name, and a server joining between the two starts does not fail the start', async () => {
   const logs: string[] = []
   const deny: string[] = []
-  await (await openReadonly({ bin, repos: [dir], overlayFile: join(dir, 'o.yml'), promptFile: join(dir, 'p.md'), allow: [], deny, onLog: (l) => logs.push(l) })).close()
-  expect(logs).toEqual(['denying mcp__x_y'])
+  await (await openReadonly({ ...fakeBin('FAKE_OMP_LATE=mcp__late'), allow: [], deny, onLog: (l) => logs.push(l) })).close()
+  expect(logs).toEqual(['denying mcp__x_y', 'late MCP tools, blocked by the interceptor: mcp__late'])
   expect(deny).toEqual(['mcp__x_y', 'mcp__late'])
+})
+
+it('fails the start when a tool that is not MCP joins between the two starts, interceptor or not', async () => {
+  await expect(openReadonly({ ...fakeBin('FAKE_OMP_LATE=late_tool'), allow: [], deny: [] })).rejects.toThrow('late_tool')
+})
+
+it('fails the start when an MCP tool joins late on an omp without the interceptor', async () => {
+  await expect(openReadonly({ ...fakeBin('FAKE_OMP_VERSION=19.4.0 FAKE_OMP_LATE=mcp__late'), allow: [], deny: [] })).rejects.toThrow('mcp__late')
+})
+
+it('checks the omp version again when the binary is replaced in place', async () => {
+  const { bin } = fakeBin()
+  expect(await hasInterceptor(bin)).toBe(true)
+  // a downgrade: a new file at the same path
+  writeFileSync(bin + '.new', `#!/bin/sh\nFAKE_OMP_VERSION=19.4.0 exec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 })
+  renameSync(bin + '.new', bin)
+  expect(await hasInterceptor(bin)).toBe(false)
 })
 
 it('denies an unknown tool and restarts once, and allows no MCP tool, on an omp without the tool interceptor', async () => {

@@ -58,14 +58,17 @@ export function readonlyOverlay(deny: string[], allow: string[]): string {
 /** omp 19.4.1 added toolInterceptor; an older omp ignores the rule, so it gets no allowed MCP tools */
 const interceptor = new Map<string, boolean>()
 export async function hasInterceptor(bin: string): Promise<boolean> {
-  const known = interceptor.get(bin)
+  // keyed on the file itself (stat follows the bun symlink): an omp replaced in place, a downgrade too, is checked again
+  let key: string
+  try { const st = statSync(bin); key = `${bin}:${st.ino}:${st.mtimeMs}` } catch { return false }
+  const known = interceptor.get(key)
   if (known !== undefined) return known
   let out: string
   // not cached on failure: omp may be installed or repaired while Sufflor runs
   try { out = (await promisify(execFile)(bin, ['--version'], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, PATH: `${dirname(bin)}:${process.env.PATH ?? ''}` } })).stdout } catch { return false }
   const v = (/(\d+)\.(\d+)\.(\d+)/.exec(out) ?? []).slice(1).map(Number)
   const ok = v.length === 3 && (v[0] - 19 || v[1] - 4 || v[2] - 1) >= 0
-  interceptor.set(bin, ok)
+  interceptor.set(key, ok)
   return ok
 }
 
@@ -232,7 +235,11 @@ export async function openReadonly(p: {
     if (!unsafe.length) return s
     // the interceptor blocks every MCP tool that is not allowed on each call: one whose server joined between the two checks
     // must not fail the start; it is denied by name from the next start on
-    if (attempt > 0 && ic && unsafe.every((n) => n.startsWith('mcp__'))) { p.deny.push(...unsafe); return s }
+    if (attempt > 0 && ic && unsafe.every((n) => n.startsWith('mcp__'))) {
+      p.onLog?.(`late MCP tools, blocked by the interceptor: ${unsafe.join(', ')}`)
+      p.deny.push(...unsafe)
+      return s
+    }
     await s.close()
     if (attempt > 0) throw new Error(`omp still offers tools that are not read-only: ${unsafe.join(', ')}`)
     p.onLog?.(`denying ${unsafe.join(', ')}`)
