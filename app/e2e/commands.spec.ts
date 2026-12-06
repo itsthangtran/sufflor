@@ -707,6 +707,7 @@ test('shortcut help opens from the palette and its footer, is searchable, and cl
 test('back and forward restore Settings and a paged meeting list to the same scroll positions', async () => {
   const { app, page } = await launch()
   try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().includes('#'))!.setSize(720, 520))
     await app.evaluate(() => (globalThis as unknown as { __fake__: { manyMeetings(n: number): void } }).__fake__.manyMeetings(180))
     await page.reload()
     const library = page.locator('.native-library')
@@ -719,7 +720,7 @@ test('back and forward restore Settings and a paged meeting list to the same scr
     await page.keyboard.press('Meta+,')
     const settings = page.locator('.settings-scroll')
     await expect(page.getByTestId('settings')).toBeVisible()
-    await page.getByRole('link', { name: 'View on GitHub' }).scrollIntoViewIfNeeded()
+    await page.getByTestId('updates-version').scrollIntoViewIfNeeded()
     const settingsTop = await settings.evaluate(el => el.scrollTop)
     expect(settingsTop).toBeGreaterThan(0)
     await page.keyboard.press('Meta+[')

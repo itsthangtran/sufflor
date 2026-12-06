@@ -192,8 +192,6 @@ export type YogurtApi = {
     onChange(cb: (v: NoteView) => void): () => void
   }
   share: {
-    /** opens the Mac share menu for the public Sufflor website, anchored in renderer CSS pixels */
-    appLink(x: number, y: number): Promise<boolean>
     /** puts the notes or the transcript on the clipboard as text and HTML; nothing: there was nothing to copy */
     copy(meetingId: string, what: 'notes' | 'transcript', side: 'mine' | 'enhanced'): Promise<'copied' | 'nothing' | 'failed'>
     /** asks where to save a Markdown file, then writes it */

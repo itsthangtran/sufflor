@@ -24,6 +24,13 @@ for (const theme of ['light', 'dark'] as const) {
       const toggle = page.getByTestId(collapsed ? 'sidebar-expand' : 'sidebar-collapse')
       if (!await toggle.isVisible()) await page.getByTestId(collapsed ? 'sidebar-collapse' : 'sidebar-expand').click()
       await openFromCorner(page, 'settings-open')
+      const general = page.getByTestId('settings-page-general')
+      await expect(general.getByRole('heading', { name: 'Updates', exact: true })).toBeVisible()
+      await expect(general.getByRole('heading', { name: 'About Sufflor', exact: true })).toHaveCount(0)
+      if (process.platform === 'darwin') {
+        expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items[0]?.submenu?.items
+          .some(item => item.role === 'about' && item.label === 'About Sufflor'))).toBe(true)
+      }
       await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(theme === 'dark')
       const back = sidebar.getByRole('button', { name: 'Back to app', exact: true })
       const capture = async (section: string, name = section) => {

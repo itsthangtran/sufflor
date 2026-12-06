@@ -15,7 +15,7 @@ async function launch(root = mkdtempSync(join(tmpdir(), 'yogurt-update-')), vers
 const restarts = (app: Awaited<ReturnType<typeof launch>>['app']) =>
   app.evaluate(() => (globalThis as any).__fake__.main().updateRestarts as number)
 
-test('The corner button opens the approved menu by keyboard and offers a ready update last', async () => {
+test('The corner button opens the menu by keyboard and offers a ready update last', async () => {
   const { app, page } = await launch()
   try {
     const button = page.getByRole('button', { name: 'Help and settings' })
@@ -37,8 +37,7 @@ test('The corner button opens the approved menu by keyboard and offers a ready u
       await button.focus()
       await page.keyboard.press(key)
       await expect(menu.getByRole('menuitem')).toHaveText([
-        /What's new/, 'Star us on GitHub', 'Join Discord', /Keyboard shortcuts/,
-        'Send feedback', /Settings/, /Trash/, 'Restart to update · 9.9.9',
+        /Keyboard shortcuts/, /Settings/, /Trash/, 'Restart to update · 9.9.9',
       ])
       await expect(badge).toBeVisible()
       await expect(tip).toBeHidden()
@@ -46,7 +45,7 @@ test('The corner button opens the approved menu by keyboard and offers a ready u
       await page.keyboard.press('Home')
       await expect(menu.getByRole('menuitem').first()).toBeFocused()
       await page.keyboard.press('ArrowDown')
-      await expect(menu.getByRole('menuitem', { name: 'Star us on GitHub' })).toBeFocused()
+      await expect(menu.getByTestId('settings-open')).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(menu).toHaveCount(0)
       await expect(button).toBeFocused()
@@ -63,15 +62,7 @@ test('The corner button opens the approved menu by keyboard and offers a ready u
     await expect(badge).toHaveCount(0)
     await expect(menu).toHaveCount(0)
     await button.click()
-    await expect(menu.getByRole('menuitem')).toHaveCount(7)
-    const news = menu.getByRole('menuitem', { name: "What's new", exact: true })
-    await expect(news.locator('.corner-row-dot')).toBeVisible()
-    await expect(badge).toHaveCount(0)
-    await news.click()
-    await expect(menu).toHaveCount(0)
-    await button.click()
-    await expect(news.locator('.corner-row-dot')).toHaveCount(0)
-    await expect(badge).toHaveCount(0)
+    await expect(menu.getByRole('menuitem')).toHaveCount(3)
   } finally { await app.close() }
 })
 
@@ -232,26 +223,18 @@ test('Later survives a renderer reload but Settings still offers Restart', async
   } finally { await app.close() }
 })
 
-test('opening What\'s new marks that release read independently of the persistent ready update dot', async () => {
+test('a ready update stays badged through reload and a later download gets a new badge', async () => {
   // Use the real fake updater for both reads and broadcasts, above Electron's development version.
   const { app, page } = await launch(undefined, '999.0.0')
   try {
     await expect(page.getByTestId('corner-notice-dot')).toBeVisible()
     const button = page.getByTestId('corner-menu-button')
-    const news = page.getByRole('menuitem', { name: "What's new", exact: true })
-    const newsDot = news.locator('.corner-row-dot')
-    await button.click()
-    await expect(news).toHaveText("What's new")
-    await expect(news).toHaveAccessibleDescription('New')
     const restartDot = page.getByTestId('update-restart').locator('.corner-row-dot')
-    await expect(newsDot).toBeVisible()
-    await expect(restartDot).toBeVisible()
-    await news.click()
-    await expect(page.getByTestId('corner-menu')).toHaveCount(0)
-    await page.reload()
     await button.click()
-    await expect(news).toHaveAccessibleDescription('')
-    await expect(newsDot).toHaveCount(0)
+    await expect(restartDot).toBeVisible()
+    await page.reload()
+    await expect(button).toHaveAccessibleDescription('Update ready')
+    await button.click()
     await expect(restartDot).toBeVisible()
     await expect(page.getByTestId('corner-menu')).toBeVisible()
     await page.getByTestId('update-restart').press('Escape')
@@ -272,13 +255,8 @@ test('opening What\'s new marks that release read independently of the persisten
     }, state)
     await expect(page.getByTestId('corner-notice-dot')).toBeVisible()
     await page.getByTestId('corner-menu-button').click()
-    await expect(page.getByTestId('corner-notice-dot')).toBeVisible()
-    await expect(news).toHaveText("What's new")
-    await expect(news).toHaveAccessibleDescription('New')
     await expect(page.getByTestId('update-restart')).toHaveText('Restart to update · 999.0.1')
-    await expect(newsDot).toBeVisible()
     await expect(restartDot).toBeVisible()
-
   } finally { await app.close() }
 })
 
