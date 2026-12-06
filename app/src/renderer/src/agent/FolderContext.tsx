@@ -1,4 +1,5 @@
 // shortcut: English only; move to t() and add every locale table when the agent ships
+import './agent.css'
 import { useEffect, useState } from 'react'
 
 /** a folder's agent context: Purpose, Glossary and the Repos the meeting agent reads for its meetings */
@@ -23,7 +24,7 @@ export function FolderContext({ folderId, onDone }: { folderId: string; onDone: 
   }
 
   return (
-    <div data-testid="folder-agent-context" className="flex flex-col gap-2">
+    <div data-testid="folder-agent-context" className="agent-settings flex flex-col gap-2">
       <p className="text-[12px] text-muted">The meeting agent reads these repositories and this context for meetings in this folder.</p>
       <textarea aria-label="Agent context" rows={14} value={text ?? ''} disabled={text === null} onChange={(e) => { setText(e.target.value); setError(null) }} />
       {error && <p data-testid="folder-agent-context-error" className="agent-card-warning text-[12px]">{error}</p>}

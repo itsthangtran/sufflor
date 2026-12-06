@@ -8,16 +8,23 @@ export function AgentFolder({ meetingId }: { meetingId: string }) {
   const agent = window.yogurt.agent
   const [state, setState] = useState<MeetingFolder | null>(null)
   const [changing, setChanging] = useState(false)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     setChanging(false)
-    const load = () => void agent.meetingFolder(meetingId).then(setState)
+    setFailed(false)
+    let live = true // a slow answer for the previous meeting must not land on this one
+    const load = () => void agent.meetingFolder(meetingId).then((r) => { if (live) setState(r) })
     load()
-    return agent.onEvent((e) => { if (e.t === 'status' && e.meetingId === meetingId) load() })
+    const off = agent.onEvent((e) => { if (e.t === 'status' && e.meetingId === meetingId) load() })
+    return () => { live = false; off() }
   }, [meetingId])
   if (!state) return null
 
   const choose = async (id: string) => {
-    if (!id || !(await agent.setMeetingFolder(meetingId, id))) return
+    if (!id) return
+    const ok = await agent.setMeetingFolder(meetingId, id)
+    setFailed(!ok)
+    if (!ok) return
     setChanging(false)
     setState(await agent.meetingFolder(meetingId))
   }
@@ -37,6 +44,7 @@ export function AgentFolder({ meetingId }: { meetingId: string }) {
         <span>Choose a folder for this meeting</span>
         {picker}
       </>}
+      {failed && <span className="agent-card-warning">Could not use that folder</span>}
     </div>
   )
 }

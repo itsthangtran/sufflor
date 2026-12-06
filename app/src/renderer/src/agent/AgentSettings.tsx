@@ -1,4 +1,5 @@
 // shortcut: English only; move to t() and add every locale table when the agent ships
+import './agent.css'
 import { useEffect, useState } from 'react'
 import { DEFAULT_MODEL } from '../../../shared/agent'
 
@@ -31,7 +32,7 @@ export function AgentSettings({ active }: { active: boolean }) {
   }
 
   return (
-    <div data-testid="settings-agent" className="settings-group">
+    <div data-testid="settings-agent" className="settings-group agent-settings">
       {status && <>
         <div data-testid="agent-omp" className="settings-row flex flex-wrap items-center gap-2">
           <p className="settings-label">Oh My Pi (omp)</p>
