@@ -10,8 +10,8 @@ type Tools = { tools: { name: string; allowed: boolean }[] } | { error: string }
 export function OldProjects({ files }: { files: string[] }) {
   if (!files.length) return null
   return (
-    <div data-testid="agent-old-projects" className="agent-card-warning flex flex-col gap-1 text-[12px]">
-      <p>Sufflor no longer reads these project files. Copy each one into a folder's Agent context (folder page → Agent context):</p>
+    <div data-testid="agent-old-projects" className="agent-card-warning flex basis-full flex-col gap-1 text-[12px]">
+      <p>Sufflor no longer reads these project files. Copy each one into a folder's Agent context (folder page → Agent context), then move the file out of this folder:</p>
       {files.map((f) => <code key={f} className="break-all">{f}</code>)}
     </div>
   )
