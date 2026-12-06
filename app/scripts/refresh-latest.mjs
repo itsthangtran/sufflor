@@ -1,62 +1,55 @@
-// Stapling the notarization ticket onto the disk image changes the file after electron-builder wrote latest-mac.yml:
-// this writes each file's sha512 and size again, so installed copies can check what they download.
-// node scripts/refresh-latest.mjs dist/latest-mac.yml
+// Stapling changes the DMG after electron-builder writes the update feed and blockmap.
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export function refreshLatest(yml) {
-  const dir = dirname(yml)
-  const sha = (name) => createHash('sha512').update(readFileSync(join(dir, name))).digest('base64')
-  const lines = readFileSync(yml, 'utf8').split('\n')
-  let file = null
-  const out = lines.map((line) => {
-    const url = /^\s*- url: (.+)$/.exec(line) ?? /^path: (.+)$/.exec(line)
-    if (url) { file = url[1].trim(); return line }
-    const hash = /^(\s*)sha512: /.exec(line)
-    if (hash && file) return `${hash[1]}sha512: ${sha(file)}`
-    const size = /^(\s*)size: /.exec(line)
-    if (size && file) return `${size[1]}size: ${statSync(join(dir, file)).size}`
-    return line
-  })
-  writeFileSync(yml, out.join('\n'))
+const require = createRequire(import.meta.url)
+// Use the pinned packager's blockmap format and the updater's YAML parser.
+const { buildBlockMap } = createRequire(require.resolve('electron-builder'))('app-builder-lib/out/targets/blockmap/blockmap')
+const { load, dump } = createRequire(require.resolve('electron-updater'))('js-yaml')
+const dmg = 'Sufflor-mac-arm64.dmg', zip = 'Sufflor-mac-arm64.zip'
+
+function readMacFeed(yml) {
+  const feed = load(readFileSync(yml, 'utf8'))
+  assert(feed?.path === zip, `latest-mac.yml must point to ${zip}`)
+  assert(Array.isArray(feed.files), 'latest-mac.yml must contain a files list')
+  assert.deepEqual(feed.files.map(file => file?.url).sort(), [dmg, zip], 'latest-mac.yml must list only the Mac DMG and ZIP')
+  return feed
 }
 
-// The disabled release route validates electron-builder's generated Mac manifest after notarization.
+export async function refreshLatest(yml) {
+  const feed = readMacFeed(yml)
+  const file = join(dirname(yml), dmg)
+  Object.assign(feed.files.find(entry => entry.url === dmg), await buildBlockMap(file, 'gzip', `${file}.blockmap`))
+  writeFileSync(yml, dump(feed))
+}
+
+// The disabled release route verifies the final files before uploading them.
 export async function verifyLatestMac(yml, version) {
-  const dir = dirname(yml)
-  const dmg = 'Sufflor-mac-arm64.dmg', zip = 'Sufflor-mac-arm64.zip'
-  const text = readFileSync(yml, 'utf8')
-  const field = (source, pattern, label) => {
-    const matches = Array.from(source.matchAll(pattern))
-    assert(matches.length === 1, `latest-mac.yml must contain one ${label}`)
-    return matches[0][1]
-  }
-  assert(version && field(text, /^version: (.+)$/gm, 'version') === version, `latest-mac.yml does not match version ${version}`)
-  assert(field(text, /^path: (.+)$/gm, 'path') === zip, `latest-mac.yml must point to ${zip}`)
-  const files = field(text, /^files:\n((?: +[^\n]+\n)+)/gm, 'files list')
-  const entries = Array.from(files.matchAll(/^  - url: (.+)\n((?:    [^\n]+\n)+)/gm))
-  assert(entries.map(([entry]) => entry).join('') === files, 'latest-mac.yml has an invalid files list')
-  assert.deepEqual(entries.map(([, name]) => name).sort(), [dmg, zip], 'latest-mac.yml must list only the Mac DMG and ZIP')
-  for (const [, name, info] of entries) {
-    const file = join(dir, name)
-    const stat = statSync(file)
-    assert(stat.isFile() && stat.size > 0, `${name} is missing or empty`)
-    const blockmap = statSync(`${file}.blockmap`)
-    assert(blockmap.isFile() && blockmap.size > 0, `${name}.blockmap is missing or empty`)
-    assert(field(info, /^    size: (\d+)$/gm, `${name} size`) === String(stat.size), `latest-mac.yml has the wrong size for ${name}`)
-    const hash = createHash('sha512')
-    for await (const chunk of createReadStream(file)) hash.update(chunk)
-    const sha512 = hash.digest('base64')
-    assert(field(info, /^    sha512: (.+)$/gm, `${name} checksum`) === sha512, `latest-mac.yml has the wrong checksum for ${name}`)
-    if (name === zip) assert(field(text, /^sha512: (.+)$/gm, 'ZIP checksum') === sha512, 'latest-mac.yml has the wrong ZIP checksum')
+  const feed = readMacFeed(yml)
+  assert(version && feed.version === version, `latest-mac.yml does not match version ${version}`)
+  const scratch = mkdtempSync(join(tmpdir(), 'sufflor-blockmap-'))
+  const expected = join(scratch, 'expected.blockmap')
+  try {
+    for (const { url, size, sha512 } of feed.files) {
+      const file = join(dirname(yml), url)
+      const map = readFileSync(`${file}.blockmap`)
+      const actual = await buildBlockMap(file, 'gzip', expected)
+      assert(actual.size > 0 && size === actual.size, `latest-mac.yml has the wrong size for ${url}`)
+      assert(sha512 === actual.sha512, `latest-mac.yml has the wrong checksum for ${url}`)
+      assert(map.equals(readFileSync(expected)), `${url}.blockmap does not match the artifact`)
+      if (url === zip) assert(feed.sha512 === sha512, 'latest-mac.yml has the wrong ZIP checksum')
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , yml, option, version] = process.argv
   if (option === '--verify-mac') await verifyLatestMac(yml, version)
-  else refreshLatest(yml)
+  else await refreshLatest(yml)
 }

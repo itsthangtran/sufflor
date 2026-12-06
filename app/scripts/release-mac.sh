@@ -100,7 +100,7 @@ fi
 xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait
 xcrun stapler staple "$DMG"
 xcrun stapler staple "$APP"
-# stapling changed the disk image: its checksum in latest-mac.yml again
+# Stapling changes both the DMG's blockmap and its metadata in latest-mac.yml.
 node scripts/refresh-latest.mjs dist/latest-mac.yml
 spctl -a -t open --context context:primary-signature -vv "$DMG"
 echo "Ready to share: $(pwd)/$DMG"

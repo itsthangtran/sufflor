@@ -97,7 +97,7 @@ jobs:
           xcrun notarytool submit app/dist/Sufflor-mac-arm64.dmg --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple app/dist/Sufflor-mac-arm64.dmg
           spctl -a -t open --context context:primary-signature -v app/dist/Sufflor-mac-arm64.dmg
-          # stapling changed the disk image: its checksum in latest-mac.yml again
+          # Stapling changes both the DMG's blockmap and its metadata in latest-mac.yml.
           node app/scripts/refresh-latest.mjs app/dist/latest-mac.yml
       - name: Verify Mac release assets
         run: |
