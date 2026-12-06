@@ -21,7 +21,6 @@ done
 # whisper-server: whisper.cpp at a pinned commit, Metal on, the Metal shaders embedded so it is one file.
 # The clone and build live in native/.whisper-build (gitignored); only the finished program is copied out.
 # native/whisper-server.patch is applied on top: with VAD on, a chunk with no speech in it crashed the server.
-# It also makes whisper pick a discrete graphics card over an integrated one (Windows and Linux; a Mac has one).
 # parakeet-server (native/parakeet-server) is built in the same tree, as one more example: Parakeet TDT through the
 # parakeet.h that this whisper.cpp carries, so there is no second runtime.
 WHISPER_TAG=v1.9.5

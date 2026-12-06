@@ -1,4 +1,4 @@
-clip.wav: the speed check's clip (src/main/asr/speedCheck.ts), Windows and Linux builds only.
+clip.wav: the setup check's clip for trying Parakeet on this Mac (src/main/asr/speedCheck.ts).
 
 John F. Kennedy's inaugural address (1961), a work of the United States government, in the public domain.
 Taken from whisper.cpp's samples/jfk.wav at commit d1be6fde11ac6e0407606b4e42fe72d34add8037

@@ -72,10 +72,8 @@ export type Target = {
   url: () => Promise<string>
   /** a request failed: bring the server back (true) or give up (false). Asked on each failed call; the server decides how often it agrees. */
   recover?: (reason: 'gone' | 'timeout', used?: string) => Promise<boolean>
-  /** how long one request may take before the server is taken to be hung (default: requestTimeoutMs), or how long for this many samples */
-  timeoutMs?: number | ((samples: number) => number)
-  /** a careful (not partial) request to the server at `used` finished, after ms: how fast it reads */
-  onTimed?: (samples: number, ms: number, used?: string) => void
+  /** Per-request timeout override; defaults to four times the clip length, at least 30 seconds. */
+  timeoutMs?: number
 }
 
 type Opts = Target & {
@@ -98,7 +96,7 @@ type Opts = Target & {
      * for the languages Parakeet doesn't cover; none: the main whisper hears the language too
      */
     lid?: Target
-    /** a track got its reader, or changed it: which, and why (for the log; whisper that can't keep up live pauses here) */
+    /** a track got its reader, or changed it: which, and why */
     onEngine?: (track: Track, engine: Engine, why: string) => void
     /**
      * a language Parakeet doesn't cover was clearly heard (whisper's name for it), told once per language as soon as
@@ -110,8 +108,6 @@ type Opts = Target & {
      * has the track for the rest of the meeting. never: it did not answer once in this meeting.
      */
     onFailed?: (f: { track: Track; error: unknown; never: boolean }) => void
-    /** whisper has both tracks from now on: Parakeet can't keep up here and whisper can (asr/index.ts) */
-    handedOff?: () => boolean
   }
 }
 
@@ -134,10 +130,9 @@ export const PARAKEET_FAILURES = 2
 export const PARAKEET_LOCK_MS = 10_000
 
 /**
- * One request to a speech server's /inference, the server brought back and the request tried again when it crashed or
- * hung: twice at most (a graphics card that hangs twice moves to the processor on the second, #76, and the chunk still gets read).
+ * One request to a speech server's /inference, with at most two retries after a crash or hang.
  */
-async function post(t: Target, samples: Float32Array, fields: Record<string, string>, o: { signal?: AbortSignal; fetchFn?: typeof fetch; timed?: boolean; name?: string }): Promise<unknown> {
+async function post(t: Target, samples: Float32Array, fields: Record<string, string>, o: { signal?: AbortSignal; fetchFn?: typeof fetch; name?: string }): Promise<unknown> {
   const fetchFn = o.fetchFn ?? fetch
   let used: string | undefined
   const send = async () => {
@@ -147,19 +142,17 @@ async function post(t: Target, samples: Float32Array, fields: Record<string, str
     form.set('file', new Blob([new Uint8Array(wavBytes(samples))], { type: 'audio/wav' }), 'chunk.wav')
     for (const [k, v] of Object.entries(fields)) form.set(k, v)
     used = await t.url()
-    const ms = typeof t.timeoutMs === 'function' ? t.timeoutMs(samples.length) : t.timeoutMs ?? requestTimeoutMs(samples.length)
+    const ms = t.timeoutMs ?? requestTimeoutMs(samples.length)
     return fetchFn(`${used}/inference`, { method: 'POST', body: form, signal: o.signal ? AbortSignal.any([o.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms) })
   }
   let res: Response | undefined
-  let t0 = 0
   for (let tries = 0; !res; tries++) {
-    try { t0 = Date.now(); res = await send() } catch (err) {
+    try { res = await send() } catch (err) {
       o.signal?.throwIfAborted()
       const reason = err instanceof Error && err.name === 'TimeoutError' ? 'timeout' : 'gone'
       if (tries >= 2 || !(await t.recover?.(reason, used).catch(() => false))) throw err
     }
   }
-  if (res.ok && o.timed) t.onTimed?.(samples.length, Date.now() - t0, used)
   // (the answer's body is let go, or it is still being received when the request's time runs out)
   if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`${o.name ?? 'whisper-server'} answered ${res.status}`) }
   return res.json()
@@ -194,11 +187,11 @@ export type ParakeetReading = { lines: Line[]; text: string; /** it reads like a
  * time, words with their own). Parakeet takes no prompt and has one way of reading, so a partial is the same request.
  * Never more than 15 s in one pass.
  */
-export function createParakeetReader(t: Target, o: { signal?: AbortSignal; fetchFn?: typeof fetch } = {}): (c: Chunk, opt?: { partial?: boolean }) => Promise<ParakeetReading> {
-  return async (c, opt) => {
+export function createParakeetReader(t: Target, o: { signal?: AbortSignal; fetchFn?: typeof fetch } = {}): (c: Chunk) => Promise<ParakeetReading> {
+  return async (c) => {
     const tokens: ParakeetToken[] = []
     for (const pass of parakeetPasses(c.samples)) {
-      const body = (await post(t, pass.samples, {}, { ...o, timed: !opt?.partial, name: 'parakeet-server' })) as { tokens?: ParakeetToken[] }
+      const body = (await post(t, pass.samples, {}, { ...o, name: 'parakeet-server' })) as { tokens?: ParakeetToken[] }
       const at = pass.offset / 16000
       for (const k of body.tokens ?? []) tokens.push({ text: String(k.text ?? ''), start: at + Number(k.start), end: at + Number(k.end), logprob: Number(k.logprob) })
     }
@@ -247,7 +240,7 @@ export function createTranscriber(o: Opts): Transcribe {
     try { pk.onUncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) }
   }
   const route = (track: Track, language: string | undefined): Engine => {
-    const r = engineFor({ parakeet: !!pk, language, fellBack: fell[track] || !!pk?.handedOff?.() })
+    const r = engineFor({ parakeet: !!pk, language, fellBack: fell[track] })
     // not known yet: whisper only hears the language, nobody has the track
     if (pk && language && reader[track] !== r.engine) { reader[track] = r.engine; try { pk.onEngine?.(track, r.engine, r.why) } catch (e) { console.error('telling who reads a track failed', e) } }
     return r.engine
@@ -261,7 +254,7 @@ export function createTranscriber(o: Opts): Transcribe {
     // a language guess nobody reads costs a second pass of the encoder, about a third of the request
     if (!guess) fields.no_language_probabilities = 'true'
     if (prompt) fields.prompt = prompt
-    const body = (await post(target, c.samples, fields, { signal: o.signal, fetchFn: o.fetchFn, timed: !partial })) as Verbose
+    const body = (await post(target, c.samples, fields, { signal: o.signal, fetchFn: o.fetchFn })) as Verbose
     const lines = linesOf(c, body.segments ?? [], prompt)
     return { lines, text: joinSaid(lines.map((l) => l.text)), language: body.detected_language ?? body.language ?? 'auto', prob: body.detected_language_probability ?? 0 }
   }
@@ -275,9 +268,9 @@ export function createTranscriber(o: Opts): Transcribe {
    * error): whisper then reads the chunk, so no audio goes unread over it. Two failures in a row and whisper keeps the
    * track for the rest of the meeting.
    */
-  const tryParakeet = async (c: Chunk, opt?: { partial?: boolean }): Promise<ParakeetReading | 'failed'> => {
+  const tryParakeet = async (c: Chunk): Promise<ParakeetReading | 'failed'> => {
     try {
-      const p = await readParakeet!(c, opt)
+      const p = await readParakeet!(c)
       failures[c.track] = 0
       answered = true
       return p
@@ -338,7 +331,7 @@ export function createTranscriber(o: Opts): Transcribe {
     const forced = o.language?.()
     if (forced) {
       if (route(c.track, forced) === 'parakeet') {
-        const p = opt?.partial ? await tryParakeet(c, opt) : await viaParakeet(c, forced)
+        const p = opt?.partial ? await tryParakeet(c) : await viaParakeet(c, forced)
         if (p && p !== 'failed') {
           if (!opt?.partial && p.text.trim()) o.onLanguage?.(c.track, languageName(forced), p.text.length, true)
           return p.lines
@@ -362,7 +355,7 @@ export function createTranscriber(o: Opts): Transcribe {
     /** Parakeet has this track but not this chunk: whisper reads it with the language open, and the lock stays */
     let aside = false
     if (had && route(c.track, had) === 'parakeet') {
-      const p = opt?.partial ? await tryParakeet(c, opt) : await viaParakeet(c, had)
+      const p = opt?.partial ? await tryParakeet(c) : await viaParakeet(c, had)
       if (p && p !== 'failed') {
         if (!opt?.partial && p.text.trim()) o.onLanguage?.(c.track, had, p.text.length, true)
         return p.lines

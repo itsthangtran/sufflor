@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createWhisperServer, killStale } from '../src/main/asr/server'
-import { fakeParakeetMeasure, fakeParakeetTry, measureParakeet } from '../src/main/asr/speedCheck'
+import { fakeParakeetTry, measureParakeet } from '../src/main/asr/speedCheck'
 import { wavBytes } from '../src/main/asr/transcribe'
 import type { WhisperServer } from '../src/main/asr/server'
 import { helperFile } from '../src/shared/platform'
@@ -30,21 +30,18 @@ function fakeBinary() {
 }
 
 describe('parakeet-server', () => {
-  it('is a helper next to whisper-server on every system', () => {
-    expect(helperFile('parakeet', 'darwin')).toBe('parakeet-server')
-    expect(helperFile('parakeet', 'linux')).toBe('parakeet-server')
-    expect(helperFile('parakeet', 'win32')).toBe('parakeet-server.exe')
+  it('is a bundled Mac helper next to whisper-server', () => {
+    expect(helperFile('parakeet')).toBe('parakeet-server')
   })
-  // the stand-in is a shell script, which Windows can't start
-  it.skipIf(process.platform === 'win32')('is started with the model, the address and the threads: no beam and no VAD, which it does not have; -ng keeps it on the processor', async () => {
+  it('accepts the model, address and threads without Whisper beam or VAD flags', async () => {
     const f = fakeBinary()
-    const s = createWhisperServer({ binary: f.bin, engine: 'parakeet', model: '/m/pk.bin', vadModel: '/vad.bin', cpuOnly: true, pidFile: join(dir(), 'parakeet-server.pid') })
+    const s = createWhisperServer({ binary: f.bin, engine: 'parakeet', model: '/m/pk.bin', vadModel: '/vad.bin', pidFile: join(dir(), 'parakeet-server.pid') })
     try {
       expect(await s.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
       const a = f.args()
       expect(a.slice(0, 4)).toEqual(['-m', '/m/pk.bin', '--host', '127.0.0.1'])
       expect(a).toContain('-t')
-      expect(a).toContain('-ng')
+      expect(a).not.toContain('-ng')
       for (const no of ['-bs', '--vad', '-vm']) expect(a).not.toContain(no)
     } finally { await s.stop() }
   })
@@ -52,10 +49,9 @@ describe('parakeet-server', () => {
     const killed: number[] = []
     const run = (name: string) => { const f = join(dir(), 'x.pid'); writeFileSync(f, '4242'); killStale(f, { name: () => name, kill: (pid) => killed.push(pid) }); return existsSync(f) }
     expect(run('/Applications/Sufflor.app/Contents/Resources/bin/parakeet-server')).toBe(false)
-    expect(run('parakeet-server.exe')).toBe(false)
-    expect(killed).toEqual([4242, 4242])
+    expect(killed).toEqual([4242])
     run('Safari')
-    expect(killed).toHaveLength(2)
+    expect(killed).toHaveLength(1)
   })
   it('is signed like whisper-server: with no entitlements of its own', () => {
     const { helperEntitlements } = createRequire(import.meta.url)('../scripts/sign.cjs') as { helperEntitlements(file: string, buildDir: string): string | null }
@@ -81,11 +77,12 @@ describe('timing Parakeet for the speed check', () => {
     close = () => http.close()
     const url = `http://127.0.0.1:${(http.address() as { port: number }).port}`
     let stopped = false
-    return { srv: { url: async () => url, stop: async () => { stopped = true }, cpuOnly: true } as unknown as WhisperServer, asked: () => asked, stopped: () => stopped }
+    const srv: WhisperServer = { url: async () => url, stop: async () => { stopped = true }, kill: () => http.close(), running: true, launches: 1, resetBudget() {}, wedged: async () => url, alive: async () => true }
+    return { srv, asked: () => asked, stopped: () => stopped }
   }
   const clip = (seconds: number) => { const f = join(dir(), 'clip.wav'); writeFileSync(f, wavBytes(new Float32Array(seconds * 16000))); return f }
 
-  it('by the whisper models\' rules: one reading of the clip over its length, after a warm-up that is not counted; the server is stopped after', async () => {
+  it('measures the full clip after warm-up and then stops the server', async () => {
     const s = await standIn(200)
     const rtf = await measureParakeet('/m/pk.bin', { binary: 'x', clip: clip(1), server: () => s.srv })
     expect(rtf).toBeGreaterThan(0.15)
@@ -102,32 +99,20 @@ describe('timing Parakeet for the speed check', () => {
     const s = await standIn(10, '')
     expect(await measureParakeet('/m/pk.bin', { binary: 'x', clip: clip(1), server: () => s.srv })).toBeNull()
   })
-  // the stand-in is a shell script, which Windows can't start
-  it.skipIf(process.platform === 'win32')('runs the way meetings will: on the processor where asked (Windows and Linux), with the graphics on a Mac; its pid is kept while it runs, so one left behind by a quit is cleaned up', async () => {
+  it('uses Metal as meetings do and cleans up the timing PID file even if the helper fails', async () => {
     const f = fakeBinary()
     const pidFile = join(dir(), 'speech-timing.pid')
     // one left by a Sufflor that quit while timing (the pid is nobody's now): cleared when the next one starts
     writeFileSync(pidFile, '999999')
     // the stand-in answers no readings: the try fails, after the program was started as asked
-    await expect(measureParakeet('/m/pk.bin', { binary: f.bin, clip: clip(1), cpu: true, pidFile })).rejects.toThrow()
-    expect(f.args()).toContain('-ng')
-    expect(existsSync(pidFile)).toBe(false)
     await expect(measureParakeet('/m/pk.bin', { binary: f.bin, clip: clip(1), pidFile })).rejects.toThrow()
     expect(f.args()).not.toContain('-ng')
     expect(existsSync(pidFile)).toBe(false)
   })
-  it('fake mode: Parakeet gets the time every model gets, or its own', async () => {
-    const path = '/m/ggml-parakeet-tdt-0.6b-v3-q8_0.bin'
-    expect(await fakeParakeetMeasure('')(path)).toBe(0.1)
-    expect(await fakeParakeetMeasure('2')(path)).toBe(2)
-    expect(await fakeParakeetMeasure('slow')(path)).toBeNull()
-    expect(await fakeParakeetMeasure('parakeet-tdt-0.6b-v3-q8_0=0.8,whisper-small-q5_1=1.4')(path)).toBe(0.8)
-    expect(await fakeParakeetMeasure('whisper-small-q5_1=1.4')(path)).toBe(0.1)
-    // a Mac's try knows no times, and either can be told the helper is broken or hears nothing
-    expect(await fakeParakeetTry()(path)).toBe(0.1)
-    await expect(fakeParakeetMeasure('', 'broken')(path)).rejects.toThrow(/could not start/)
-    await expect(fakeParakeetTry('broken')(path)).rejects.toThrow(/could not start/)
-    expect(await fakeParakeetTry('deaf')(path)).toBeNull()
+  it('fake mode can reproduce a missing or deaf Parakeet helper', async () => {
+    expect(await fakeParakeetTry('')()).toBe(0.1)
+    await expect(fakeParakeetTry('broken')()).rejects.toThrow(/could not start/)
+    expect(await fakeParakeetTry('deaf')()).toBeNull()
   })
 })
 

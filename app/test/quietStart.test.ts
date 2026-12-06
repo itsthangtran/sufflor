@@ -26,10 +26,9 @@ describe('a Sufflor an AI app started (#147)', () => {
     expect(make('ai-app').q.window()).toBe(false)
     expect(make('login').q.window()).toBe(false)
     expect(make('user').q.window()).toBe(true)
-    expect(make('update').q.window()).toBe(true)
   })
   it('watches for calls right away for any other start', async () => {
-    for (const reason of ['login', 'user', 'update'] as const) {
+    for (const reason of ['login', 'user'] as const) {
       const tick = vi.fn(async () => {})
       await make(reason).q.detect(tick)
       expect(tick).toHaveBeenCalledOnce()
@@ -69,23 +68,11 @@ describe('a Sufflor an AI app started (#147)', () => {
     opened.q.clients(0)
     vi.advanceTimersByTime(QUIT_AFTER_MS * 5)
     expect(opened.quit).not.toHaveBeenCalled()
-    for (const reason of ['login', 'user', 'update'] as const) {
+    for (const reason of ['login', 'user'] as const) {
       const other = make(reason)
       other.q.clients(1); other.q.clients(0)
       vi.advanceTimersByTime(QUIT_AFTER_MS * 5)
       expect(other.quit).not.toHaveBeenCalled()
     }
-  })
-  it('a login start while it waits quietly makes it a normal Sufflor, still without a window', async () => {
-    const { q, quit } = make('ai-app')
-    q.startedAgain('login')
-    expect(q.quiet()).toBe(false)
-    vi.advanceTimersByTime(QUIT_AFTER_MS * 2)
-    expect(quit).not.toHaveBeenCalled()
-  })
-  it('another AI app start changes nothing', () => {
-    const { q } = make('ai-app')
-    q.startedAgain('ai-app')
-    expect(q.quiet()).toBe(true)
   })
 })

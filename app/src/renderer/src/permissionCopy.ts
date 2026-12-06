@@ -1,6 +1,5 @@
 import { AudioLines, Bell, CalendarDays, Mic, Users } from './components/Icons'
 import type { PermissionKind } from '../../shared/types'
-import { osWords } from './keys'
 import { t } from '../../shared/i18n'
 
 /**
@@ -26,10 +25,7 @@ export const permissionCopy = (k: PermissionKind): { icon: typeof Mic; name: str
       pane: t('Notifications'), where: t('In Notifications, click Sufflor, then turn on Allow notifications.'),
     }
     case 'accessibility': return {
-      icon: Users, name: t('Names from your calls'), reason: osWords({
-        mac: t('With Accessibility access, Sufflor reads speaker names from supported call windows and adds them to the transcript.'),
-        other: t('Sufflor reads speaker names from supported call windows and adds them to the transcript.'),
-      }),
+      icon: Users, name: t('Names from your calls'), reason: t('With Accessibility access, Sufflor reads speaker names from supported call windows and adds them to the transcript.'),
       pane: t('Accessibility'), where: t('In Accessibility, find Sufflor and turn it on.'),
     }
   }

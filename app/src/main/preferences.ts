@@ -31,28 +31,23 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
   betaChanged?(key: BetaKey, on: boolean): void
   /** the spoken language changed: the meeting being recorded follows it where it can */
   onSpoken?: (v: Spoken) => void
-  /** the permissions this computer has (supportedKinds in platform.ts); a Mac has them all */
-  kinds?: readonly PermissionKind[]; os?: string
-  /** Windows and Linux: whether a calendar link is connected (the first run asks for one while none is) */
-  calendarLinked?: () => boolean }) {
-  const kinds = d.kinds ?? PERMISSION_KINDS
-  const os = d.os ?? process.platform
+}) {
   let plan: Promise<OnboardingPlan> | undefined
   // asked once per launch, so the list doesn't shrink under the person as they answer
   ipcMain.handle('onboarding:plan', () => (plan ??= (async () => {
     if (d.slowStartMs) await new Promise((r) => setTimeout(r, d.slowStartMs))
     const s = loadSettings(d.file)
     if (!d.ask || s.welcomed) return { intro: false, steps: [] }
-    const p = await firstRunPlan({ granola: d.usedGranola && !s.granolaPromptHidden, ask: d.ask, welcomed: !!s.welcomed, introSeen: !!s.introSeen, status: await d.permissions.status(), kinds, ...(d.calendarLinked ? { calendarLink: { linked: d.calendarLinked() } } : {}) })
+    const p = await firstRunPlan({ granola: d.usedGranola && !s.granolaPromptHidden, ask: d.ask, welcomed: !!s.welcomed, introSeen: !!s.introSeen, status: await d.permissions.status() })
     firstRunShowing = p.intro || p.steps.length > 0 || !!p.granola
     return p
   })()))
   ipcMain.handle('onboarding:intro-seen', () => { updateSettings(d.file, { introSeen: true }) })
   ipcMain.handle('onboarding:done', () => { firstRunShowing = false; updateSettings(d.file, { welcomed: true }) })
   // home's Finish setup: what wasn't put away (fake mode, like the first run, only when a test sets the permissions)
-  ipcMain.handle('onboarding:nudge', async () => (d.ask ? nudge(await d.permissions.status(), loadSettings(d.file).setupDismissed ?? [], kinds) : []))
+  ipcMain.handle('onboarding:nudge', async () => (d.ask ? nudge(await d.permissions.status(), loadSettings(d.file).setupDismissed ?? []) : []))
   ipcMain.handle('onboarding:dismiss-nudge', async () => {
-    updateSettings(d.file, { setupDismissed: missing(await d.permissions.status(), kinds).map((m) => m.kind) })
+    updateSettings(d.file, { setupDismissed: missing(await d.permissions.status()).map((m) => m.kind) })
   })
   ipcMain.handle('onboarding:restore-nudge', () => { updateSettings(d.file, { setupDismissed: [] }) })
   ipcMain.handle('permissions:relaunch', () => d.relaunch())
@@ -61,7 +56,7 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
   ipcMain.handle('permissions:open', (_e, k: unknown) => { if (isKind(k)) return d.permissions.openSettings(k) })
   const read = () => {
     const s = loadSettings(d.file)
-    const visible = visibilityOf(s, os)
+    const visible = visibilityOf(s)
     // what the Mac says, so a change in System Settings shows here
     // locale: every window (main, card, widget) shows the interface language
     // language: the one picked ('' is the Mac's); locale: the one in use; systemLocale: the Mac's, for the picker
@@ -153,11 +148,6 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     return true
   }
   ipcMain.handle('settings:spoken', (_e, v: unknown) => { setSpoken(v) })
-  ipcMain.handle('settings:menu-bar', (_e, on: unknown) => {
-    if (os === 'darwin' || typeof on !== 'boolean') return
-    updateSettings(d.file, { showInMenuBar: on ? undefined : false })
-    d.setTrayVisible(on)
-  })
   ipcMain.handle('settings:next-meeting', (_e, on: unknown) => {
     if (typeof on !== 'boolean') return
     updateSettings(d.file, { showNextMeeting: on ? undefined : false })
@@ -165,16 +155,16 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
   })
   const setRecordingPill = (on: boolean) => {
     const settings = loadSettings(d.file)
-    const visible = visibilityOf({ ...settings, showRecordingPill: on }, os).showRecordingPill
+    const visible = visibilityOf({ ...settings, showRecordingPill: on }).showRecordingPill
     if ((settings.showRecordingPill !== false) === visible) return
     updateSettings(d.file, { showRecordingPill: visible ? undefined : false })
     d.recordingPillChanged?.(visible)
   }
   ipcMain.handle('settings:recording-pill', (_e, on: unknown) => {
-    if (os === 'darwin' && typeof on === 'boolean') setRecordingPill(on)
+    if (typeof on === 'boolean') setRecordingPill(on)
   })
   ipcMain.handle('settings:visibility', (_e, choice: unknown) => {
-    if (os !== 'darwin' || (choice !== 'both' && choice !== 'menu-bar' && choice !== 'dock')) return
+    if (choice !== 'both' && choice !== 'menu-bar' && choice !== 'dock') return
     const menuBar = choice !== 'dock', dock = choice !== 'menu-bar'
     // Show the kept entry points before saving or hiding either one.
     if (menuBar) d.setTrayVisible(true)

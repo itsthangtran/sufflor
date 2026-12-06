@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { formatTrayTime, hasTrayHost, nextTrayEvent, trayItems, trayLook, trayTitle } from '../src/main/trayMenu'
+import { formatTrayTime, nextTrayEvent, trayItems, trayLook, trayTitle } from '../src/main/trayMenu'
 import { setLanguage } from '../src/shared/i18n'
 const now = new Date(2026, 10, 9, 13).getTime()
 const event = { id: 'event', title: 'Launch planning', start: now + 3600000, end: now + 7200000, attendees: [], url: 'https://example.com/call' }
@@ -57,28 +57,10 @@ it('formats the running timer and names the paused state', () => {
   expect(trayTitle({ elapsedMs: 3661000, paused: false })).toBe('1:01:01')
 })
 
-describe('Windows and Linux tray', () => {
-  it('Settings shows Ctrl there and ⌘ on a Mac', () => {
-    const settings = (os?: string) => trayItems(null, undefined, [], Date.now(), os).find(i => i.id === 'settings')?.accelerator
-    expect([settings(), settings('darwin'), settings('win32'), settings('linux')]).toEqual(['Command+,', 'Command+,', 'Ctrl+,', 'Ctrl+,'])
-  })
-  it('a Mac keeps its template icon and timer title', () => {
-    expect(trayLook('darwin', null, 0)).toEqual({ icon: 'tray', template: true, title: '', tooltip: 'Sufflor' })
-    expect(trayLook('darwin', { paused: false }, 723000)).toEqual({ icon: 'tray-titled', template: true, title: '12:03', tooltip: 'Sufflor is recording' })
-    expect(trayLook('darwin', { paused: true }, 723000)).toEqual({ icon: 'tray-titled', template: true, title: 'Paused', tooltip: 'Recording paused' })
-  })
-  it('elsewhere a colour icon, a recording one while it records, and the time in the tooltip (no title there)', () => {
-    for (const os of ['win32', 'linux']) {
-      expect(trayLook(os, null, 0)).toEqual({ icon: 'tray-color', template: false, title: null, tooltip: 'Sufflor' })
-      expect(trayLook(os, { paused: false }, 723000)).toEqual({ icon: 'tray-recording', template: false, title: null, tooltip: '● 12:03' })
-      expect(trayLook(os, { paused: true }, 723000)).toEqual({ icon: 'tray-color', template: false, title: null, tooltip: 'Paused' })
-    }
-  })
-  it('Linux has a tray only when a StatusNotifier host answers (GNOME needs its AppIndicator extension)', () => {
-    expect(hasTrayHost('method return time=1 sender=org.freedesktop.DBus\n   boolean true\n')).toBe(true)
-    expect(hasTrayHost('method return\n   boolean false\n')).toBe(false)
-    expect(hasTrayHost('')).toBe(false)
-  })
+it('uses the titled icon and matching tooltip for recording and pause', () => {
+  expect(trayLook(null, 0)).toEqual({ icon: 'tray', title: '', tooltip: 'Sufflor' })
+  expect(trayLook({ paused: false }, 723000)).toEqual({ icon: 'tray-titled', title: '12:03', tooltip: 'Sufflor is recording' })
+  expect(trayLook({ paused: true }, 723000)).toEqual({ icon: 'tray-titled', title: 'Paused', tooltip: 'Recording paused' })
 })
 
 describe('idle meeting title', () => {
@@ -90,12 +72,7 @@ describe('idle meeting title', () => {
     const start = now + offset * min
     const next = nextTrayEvent([{ ...event, start, end: start + 30 * min }], now)
     const line = when === 'Now' ? 'Now · Launch planning' : when ? `Launch planning · ${when}` : ''
-    expect(trayLook('darwin', null, 0, next, now)).toMatchObject({ title: line, icon: line ? 'tray-titled' : 'tray' })
-    for (const os of ['linux', 'win32']) {
-      const look = trayLook(os, null, 0, next, now)
-      expect(look.title).toBeNull()
-      expect(look.tooltip).toBe(line || trayLook(os, null, 0).tooltip)
-    }
+    expect(trayLook(null, 0, next, now)).toMatchObject({ title: line, icon: line ? 'tray-titled' : 'tray' })
   })
 
   it('shows the next date after the last meeting ends, through the seventh local date', () => {
@@ -110,10 +87,7 @@ describe('idle meeting title', () => {
     expect(nextTrayEvent([outside, last], at)).toBe(last)
     expect(nextTrayEvent([last, monday], at)).toBe(monday)
     const next = nextTrayEvent([monday, ended, tomorrow], at)
-    for (const os of ['darwin', 'linux', 'win32']) {
-      const look = trayLook(os, null, 0, next, at)
-      expect(look.title ?? look.tooltip).toBe('Quarterly review · Nov 20 9:00 AM')
-    }
+    expect(trayLook(null, 0, next, at).title).toBe('Quarterly review · Nov 20 9:00 AM')
     const menu = trayItems(null, next, [], at)
     expect(menu[0]).toMatchObject({ id: 'next', label: 'Quarterly review · Nov 20 9:00 AM', enabled: false })
     expect(menu.slice(0, 3).map(i => i.id)).toEqual(['next', 'sep', 'new'])
@@ -156,12 +130,11 @@ describe('idle meeting title', () => {
     expect(trayTitle(null, { ...event, start: now + 45 * min }, now).replace(/\s/g, '')).toBe('Launchplanning·45分鐘後')
   })
 
-  it('keeps the recording timer and localized pause label ahead of a live meeting on every platform', () => {
+  it('keeps the recording timer and localized pause label ahead of a live meeting', () => {
     setLanguage('fr')
     const live = { ...event, start: now }
     for (const paused of [false, true]) {
-      expect(trayLook('darwin', { paused }, 754000, live, now).title).toBe(paused ? 'En pause' : '12:34')
-      for (const os of ['win32', 'linux']) expect(trayLook(os, { paused }, 754000, live, now).tooltip).toBe(paused ? 'En pause' : '● 12:34')
+      expect(trayLook({ paused }, 754000, live, now).title).toBe(paused ? 'En pause' : '12:34')
     }
   })
 

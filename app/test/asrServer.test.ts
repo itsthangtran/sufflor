@@ -21,7 +21,7 @@ function fakeBinary(loadMs = 0, modes: string[] = ['ok']) {
     const n = fs.readFileSync(dir + '/launches', 'utf8').trim().split('\\n').length
     const ms = fs.readFileSync(dir + '/modes', 'utf8').split('\\n'), mode = ms[Math.min(n, ms.length) - 1]
     const a = process.argv, port = Number(a[a.indexOf('--port') + 1]), host = a[a.indexOf('--host') + 1]
-    process.stderr.write('whisper_backend_init_gpu: using Vulkan0 backend\\n')
+    process.stderr.write('whisper_backend_init_gpu: using MTL0 backend\\n')
     if (mode === 'die-loading') process.exit(1)
     setTimeout(() => require('http').createServer((q, r) => {
       if (q.method !== 'POST') return r.end('ok')
@@ -49,8 +49,7 @@ const make = (bin: string, extra: Partial<Parameters<typeof createWhisperServer>
 }
 const alive = async (url: string) => { try { return (await fetch(url + '/')).ok } catch { return false } }
 
-// the stand-in servers are shell scripts, which Windows can't start
-describe.skipIf(process.platform === 'win32')('whisper server', () => {
+describe('whisper server', () => {
   it('starts on first use on 127.0.0.1 and answers; asking again reuses it', async () => {
     const s = make(fakeBinary(100))
     expect(s.running).toBe(false)
@@ -102,83 +101,23 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
     await expect(make(bin).url()).rejects.toThrow(/exited/)
   })
 
-  it('off a Mac, a server that crashes while loading (a graphics driver) starts again without the graphics card, and stays so', async () => {
-    const bin = fakeBinary(0, ['die-loading', 'ok'])
-    const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
-    const s = make(bin, { gpuFallback: true })
-    await expect(s.url()).rejects.toThrow(/exited/)
-    expect(args()).not.toContain('-ng')
-    await s.url()
-    expect(args()).toContain('-ng')
-    s.kill()
-    await new Promise((r) => setTimeout(r, 200))
-    await s.url()
-    expect(args()).toContain('-ng')
+  it('uses the processor only when explicitly requested', async () => {
+    const bin = fakeBinary()
+    await make(bin, { cpuOnly: true }).url()
+    expect(JSON.parse(readFileSync(join(bin, '../args'), 'utf8'))).toContain('-ng')
   })
 
-  // #127: quitting killed a whisper-server still loading; that kill was taken for a graphics driver crash
-  it('killed by Sufflor while loading (quitting) is not a graphics card failure', async () => {
+  it('can quit during loading and start normally next time', async () => {
     const bin = fakeBinary(1500)
     const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
-    const off = vi.fn()
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const s = make(bin, { gpuFallback: true, onGpuOff: off })
+    const s = make(bin)
     const loading = s.url()
     await vi.waitFor(() => expect(launchPids(bin)).toHaveLength(1))
     s.kill()
     await expect(loading).rejects.toThrow(/exited/)
-    expect(off).not.toHaveBeenCalled()
-    expect(s.cpuOnly).toBe(false)
-    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/without the graphics card/)
-    errors.mockRestore()
     await s.url()
     expect(args()).not.toContain('-ng')
   })
-
-  // #76: a GTX 1050 Ti under Vulkan loaded fine but never answered; three relaunches on the card, then empty transcripts
-  it('off a Mac, a server that hangs on the graphics card twice starts again without it, with its relaunches back', async () => {
-    const bin = fakeBinary(0, ['wedge', 'wedge', 'ok'])
-    const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
-    const off = vi.fn()
-    const s = make(bin, { gpuFallback: true, onGpuOff: off, backoffMs: [0, 0] })
-    const first = await s.url()
-    expect(args()).not.toContain('-ng')
-    const second = await s.wedged(first)
-    expect(args()).not.toContain('-ng')
-    await s.wedged(second)
-    expect(args()).toContain('-ng')
-    expect(s.cpuOnly).toBe(true)
-    expect(off).toHaveBeenCalledTimes(1)
-    // the processor gets the meeting's relaunches afresh
-    const third = await s.url()
-    await expect(s.wedged(third)).resolves.toMatch(/^http/)
-  })
-  // #92 (Adreno), #76 (Radeon RX 9070 XT): whisper loaded on the graphics card and answered every request with no words
-  it('off a Mac, a server whose graphics card hears no words in a known clip starts again without it, before any meeting uses it', async () => {
-    const bin = fakeBinary()
-    const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
-    const off = vi.fn()
-    const checked: boolean[] = []
-    const s = make(bin, { gpuFallback: true, onGpuOff: off, checkGpu: async () => { const ok = checked.length > 0; checked.push(ok); return ok } })
-    const url = await s.url()
-    expect(args()).toContain('-ng')
-    expect(s.cpuOnly).toBe(true)
-    expect(off).toHaveBeenCalledTimes(1)
-    // checked once, on the graphics card; the processor isn't checked
-    expect(checked).toEqual([false])
-    expect(await alive(url)).toBe(true)
-  })
-  it('a graphics card that hears the clip keeps the graphics, and a Mac is never checked', async () => {
-    const check = vi.fn(async () => true)
-    const bin = fakeBinary()
-    await make(bin, { gpuFallback: true, checkGpu: check }).url()
-    expect(JSON.parse(readFileSync(join(bin, '../args'), 'utf8'))).not.toContain('-ng')
-    expect(check).toHaveBeenCalledTimes(1)
-    const mac = vi.fn(async () => false)
-    await make(fakeBinary(), { checkGpu: mac }).url()
-    expect(mac).not.toHaveBeenCalled()
-  })
-
   it('a Mac keeps its graphics however often it hangs (Metal)', async () => {
     const bin = fakeBinary(0, ['wedge'])
     const s = make(bin)
@@ -186,26 +125,19 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
     expect(JSON.parse(readFileSync(join(bin, '../args'), 'utf8'))).not.toContain('-ng')
   })
 
-  it('a Mac never turns the graphics off, and one that crashes after loading keeps them', async () => {
+  it('keeps the graphics backend enabled after a failed launch', async () => {
     const mac = fakeBinary(0, ['die-loading', 'ok'])
     const s = make(mac)
     await expect(s.url()).rejects.toThrow(/exited/)
     await s.url()
     expect(JSON.parse(readFileSync(join(mac, '../args'), 'utf8'))).not.toContain('-ng')
-    const bin = fakeBinary()
-    const t = make(bin, { gpuFallback: true })
-    await t.url()
-    t.kill()
-    await new Promise((r) => setTimeout(r, 200))
-    await t.url()
-    expect(JSON.parse(readFileSync(join(bin, '../args'), 'utf8'))).not.toContain('-ng')
   })
 
   it('says in the log which graphics card whisper picked', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     try {
       await make(fakeBinary()).url()
-      await vi.waitFor(() => expect(info.mock.calls.map((a) => a.join(' '))).toContain('ASR whisper-server runs on Vulkan0'))
+      await vi.waitFor(() => expect(info.mock.calls.map((a) => a.join(' '))).toContain('ASR whisper-server runs on MTL0'))
     } finally { info.mockRestore() }
   })
 
@@ -231,7 +163,7 @@ describe.skipIf(process.platform === 'win32')('whisper server', () => {
 
 const chunk = { track: 'me' as const, startMs: 0, samples: new Float32Array(16000) }
 
-describe.skipIf(process.platform === 'win32')('restart budget', () => {
+describe('restart budget', () => {
   it('a server that dies on every request is relaunched up to 3 times in a meeting, then requests stop going to it', async () => {
     const bin = fakeBinary(0, ['crash'])
     const srv = make(bin)
@@ -299,106 +231,17 @@ describe.skipIf(process.platform === 'win32')('restart budget', () => {
     expect(got.length).toBe(1)
     expect(srv.launches).toBeGreaterThan(4)
   })
-})
-
-// #156: large-v3-turbo on an i5-10400F took 1.7 times the audio; every timeout spent a relaunch until transcription stopped
-describe.skipIf(process.platform === 'win32')('slow on the processor', () => {
-  it('a request on the processor that runs out of time while the server answers is slow, not stuck: no relaunch', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const srv = make(fakeBinary(0, ['slow']), { gpuFallback: true, cpuOnly: true })
-    const slow = vi.fn()
-    const tr = createTranscriber({ url: () => srv.url(), recover: recoverer(srv, { slow }), timeoutMs: 300 })
-    for (let i = 0; i < 4; i++) await expect(tr(chunk)).rejects.toThrow()
-    expect(srv.launches).toBe(1)
-    expect(slow).toHaveBeenCalledTimes(4)
-    expect(srv.tooSlow).toBe(true)
-    // it still answers, and a request with time enough goes through
-    expect((await createTranscriber({ url: () => srv.url(), timeoutMs: 5000 })(chunk)).length).toBe(1)
-    warn.mockRestore()
-  })
-
-  it('on the graphics card a timeout is still a hang', async () => {
-    const srv = make(fakeBinary(0, ['slow', 'ok']), { gpuFallback: true })
-    const slow = vi.fn()
-    const tr = createTranscriber({ url: () => srv.url(), recover: recoverer(srv, { slow }), timeoutMs: 300 })
-    expect((await tr(chunk)).length).toBe(1)
-    expect(srv.launches).toBe(2)
-    expect(slow).not.toHaveBeenCalled()
-  })
-
   it('the relaunches spent, the transcriber is told it gave up', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const srv = make(fakeBinary(0, ['crash']))
     const gaveUp = vi.fn()
-    const tr = createTranscriber({ url: () => srv.url(), recover: recoverer(srv, { gaveUp }) })
+    const tr = createTranscriber({ url: () => srv.url(), recover: recoverer(srv, gaveUp) })
     for (let i = 0; i < 6; i++) await expect(tr(chunk)).rejects.toThrow()
     expect(gaveUp).toHaveBeenCalled()
     errors.mockRestore()
   })
 })
-
-describe('speed on the processor', () => {
-  const srv = (cpuOnly: boolean) => createWhisperServer({ binary: '/none', model: '/m.bin', gpuFallback: true, cpuOnly })
-  it('the timeout follows the measured speed on the processor, and stays as it was on the graphics card', () => {
-    const s = srv(true)
-    expect(s.timeoutMs(16000 * 15)).toBe(60_000)
-    expect(s.cpuRtf).toBeNull()
-    s.timed(16000 * 15, 26_800)
-    expect(s.cpuRtf).toBeCloseTo(1.79, 2)
-    // 15 s at 1.79 x, 4 times over: room to wait behind the other track too
-    expect(s.timeoutMs(16000 * 15)).toBe(Math.round(15_000 * (26_800 / 15_000) * 4))
-    const g = srv(false)
-    g.timed(16000 * 15, 26_800)
-    expect(g.timeoutMs(16000 * 15)).toBe(60_000)
-    expect(g.cpuRtf).toBeNull()
-  })
-  it('too slow once two readings took longer than their audio', () => {
-    const s = srv(true)
-    s.timed(16000 * 10, 17_000)
-    expect(s.tooSlow).toBe(false)
-    s.timed(16000 * 10, 18_000)
-    expect(s.tooSlow).toBe(true)
-    const fast = srv(true)
-    fast.timed(16000 * 10, 4000); fast.timed(16000 * 10, 5000)
-    expect(fast.tooSlow).toBe(false)
-  })
-  it('a reading that went to an older launch (another model, before a relaunch) does not count', () => {
-    const s = srv(true)
-    s.timed(16000 * 10, 30_000, 'http://127.0.0.1:9')
-    expect(s.cpuRtf).toBeNull()
-  })
-})
-
-describe.skipIf(process.platform === 'win32')('the graphics card again', () => {
-  it('a server that set the graphics card aside tries it again when asked (a new meeting, a saved recording), and says why in the log', async () => {
-    const bin = fakeBinary(0, ['wedge', 'wedge', 'ok'])
-    const args = () => JSON.parse(readFileSync(join(bin, '../args'), 'utf8')) as string[]
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const s = make(bin, { gpuFallback: true, backoffMs: [0, 0] })
-    await s.wedged(await s.wedged(await s.url()))
-    expect(s.cpuOnly).toBe(true)
-    const cpu = await s.url()
-    expect(args()).toContain('-ng')
-    expect(s.gpuAgain('a new meeting')).toBe(true)
-    expect(s.cpuOnly).toBe(false)
-    expect(info.mock.calls.map((a) => a.join(' ')).some((l) => /tries the graphics card again for a new meeting; it was set aside because it hung twice on the graphics card/.test(l))).toBe(true)
-    const gpu = await s.url()
-    expect(gpu).not.toBe(cpu)
-    expect(args()).not.toContain('-ng')
-    // starting again for the graphics card is not a relaunch after trouble: none of the meeting's are used
-    expect(s.launches).toBe(4)
-    // already on the graphics card: nothing to do
-    expect(s.gpuAgain('a new meeting')).toBe(false)
-    errors.mockRestore(); info.mockRestore()
-  })
-
-  it('a Mac never needs it', () => {
-    expect(createWhisperServer({ binary: '/none', model: '/m.bin' }).gpuAgain('a new meeting')).toBe(false)
-  })
-})
-
-describe.skipIf(process.platform === 'win32')('two tracks failing at once', () => {
+describe('two tracks failing at once', () => {
   it('both requests wedge, their timeouts land at different times: one kill, one relaunch, both go on in the new child', async () => {
     const bin = fakeBinary(600, ['wedge', 'ok'])
     const srv = make(bin)
@@ -445,13 +288,6 @@ describe('pid file', () => {
     expect(existsSync(f)).toBe(false)
   })
 
-  it('on Windows the program is whisper-server.exe (tasklist gives the name alone)', () => {
-    const f = pidFile(); writeFileSync(f, '4242')
-    const r = rig({ 4242: 'whisper-server.exe' })
-    killStale(f, r.deps)
-    expect(r.killed).toEqual([4242])
-  })
-
   it('leaves alone a pid that now belongs to another program, or to nothing', () => {
     const f = pidFile(); writeFileSync(f, '4242')
     const other = rig({ 4242: '/usr/bin/Safari' })
@@ -472,7 +308,7 @@ describe('pid file', () => {
     expect(r.killed).toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32')('the server writes its pid on launch, clears an old one first, and removes the file on a clean stop', async () => {
+  it('the server writes its pid on launch, clears an old one first, and removes the file on a clean stop', async () => {
     const f = pidFile(); writeFileSync(f, '999999')
     const r = rig({ 999999: 'whisper-server' })
     const srv = make(fakeBinary(), { pidFile: f, lookup: r.deps })

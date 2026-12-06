@@ -1,9 +1,8 @@
-import { app, Menu, nativeImage, nativeTheme, powerMonitor, systemPreferences, Tray, type MenuItemConstructorOptions } from 'electron'
+import { app, Menu, nativeImage, powerMonitor, systemPreferences, Tray, type MenuItemConstructorOptions } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { activeMeeting, onMeetingChange } from './meeting'
-import { execFile } from 'node:child_process'
-import { formatTrayTime, hasTrayHost, nextTrayEvent, trayItems, trayLook, type TrayItem } from './trayMenu'
+import { formatTrayTime, nextTrayEvent, trayItems, trayLook, type TrayItem } from './trayMenu'
 import { daysAgo } from '../shared/dates'
 import { onLanguage } from '../shared/i18n'
 import { onRecordingEvent, recordingPaused } from './capture'
@@ -12,14 +11,12 @@ import { quitByUser } from './quitByUser'
 
 function systemTrayTime(start: number, dated: boolean): string {
   let hour12: boolean | undefined
-  if (process.platform === 'darwin') {
-    if (systemPreferences.getUserDefault('AppleICUForce24HourTime', 'boolean')) hour12 = false
-    else if (systemPreferences.getUserDefault('AppleICUForce12HourTime', 'boolean')) hour12 = true
-  }
+  if (systemPreferences.getUserDefault('AppleICUForce24HourTime', 'boolean')) hour12 = false
+  else if (systemPreferences.getUserDefault('AppleICUForce12HourTime', 'boolean')) hour12 = true
   return formatTrayTime(start, dated, app.getSystemLocale() || undefined, hour12)
 }
 
-function iconPath(name = 'tray'): string {
+function iconPath(name: string): string {
   const candidates = [
     process.resourcesPath && join(process.resourcesPath, `${name}.png`),
     join(__dirname, `../../resources/${name}.png`),
@@ -27,27 +24,16 @@ function iconPath(name = 'tray'): string {
   return candidates.find((c) => existsSync(c)) ?? candidates.at(-1)!
 }
 
-/** Linux: is there a tray (a StatusNotifier host) to show the icon in? GNOME has one only with its AppIndicator extension. */
-export const linuxTrayHost = (): Promise<boolean> => new Promise((done) => {
-  execFile('dbus-send', ['--session', '--print-reply', '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus.NameHasOwner', 'string:org.kde.StatusNotifierWatcher'],
-    { timeout: 3000 }, (error, stdout) => done(!error && hasTrayHost(stdout)))
-})
-
 /**
- * Sufflor in the menu bar (the notification area on Windows, the tray on Linux): it keeps running there with its window closed, so it still notices calls.
+ * Sufflor stays in the menu bar with its window closed, so it still notices calls.
  * The menu says what is recording. Tests run without it on screen (show: false) and read the menu through items().
  */
 export function createTray(d: { show: boolean; visible?: boolean; showNextMeeting?: boolean; showRecordingPill?(): boolean; open(): void; newNote(): void; stop(id: string): void
   pause(id: string, paused: boolean): void; ask(): void; settings(): void; openNote(id: string): void
   events(): Promise<CalEvent[]>; event(event: CalEvent, join: boolean): void | Promise<void>
   recent(): { id: string; title: string; startedAt: number }[]; elapsed(): number; now?: () => number
-  /** the computer: a Mac's template icon and timer title, a colour icon elsewhere */
-  os?: string
-  /** Linux: whether a tray host is there to show the icon */
-  host?: () => Promise<boolean>
 }) {
-  const os = d.os ?? 'darwin'
-  let visible = d.visible !== false, hosted = true, iconName = ''
+  let iconName = ''
   let showNextMeeting = d.showNextMeeting !== false
   let lastTitle: string | undefined, lastTooltip: string | undefined
   let clock: NodeJS.Timeout | undefined
@@ -78,11 +64,10 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     else if (id === 'quit') quitByUser()
   }
   const look = (m: ReturnType<typeof activeMeeting>, next?: CalEvent, at = now()) =>
-    trayLook(os, m ? { paused: recordingPaused(m.id) } : null, m ? d.elapsed() : 0, next, at, systemTrayTime)
-  const themedIcon = (name: string) => os !== 'darwin' && nativeTheme.shouldUseDarkColors ? name + '-dark' : name
+    trayLook(m ? { paused: recordingPaused(m.id) } : null, m ? d.elapsed() : 0, next, at, systemTrayTime)
   const image = (name: string) => {
     const icon = nativeImage.createFromPath(iconPath(name))
-    if (os === 'darwin') icon.setTemplateImage(true)
+    icon.setTemplateImage(true)
     return icon
   }
   const updateLook = () => {
@@ -99,9 +84,8 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
       if (untilChange < 60_000 - at % 60_000) boundary = setTimeout(updateLook, untilChange).unref()
     }
     const l = look(m, next, at)
-    const name = themedIcon(l.icon)
-    if (name !== iconName) { tray.setImage(image(name)); iconName = name }
-    if (l.title !== null && l.title !== lastTitle) { tray.setTitle(l.title, { fontType: 'monospacedDigit' }); lastTitle = l.title }
+    if (l.icon !== iconName) { tray.setImage(image(l.icon)); iconName = l.icon }
+    if (l.title !== lastTitle) { tray.setTitle(l.title, { fontType: 'monospacedDigit' }); lastTitle = l.title }
     if (l.tooltip !== lastTooltip) { tray.setToolTip(l.tooltip); lastTooltip = l.tooltip }
   }
   const template = (list: TrayItem[]): MenuItemConstructorOptions[] => list.map(i => i.id === 'sep' ? { type: 'separator' }
@@ -114,24 +98,21 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     const at = now()
     if (m?.id !== fallingBehindId) fallingBehindId = undefined
     const fallingBehind = !!m && fallingBehindId === m.id && d.showRecordingPill?.() === false
-    items = trayItems(m ? { id: m.id, title: m.title, paused, fallingBehind } : null, showNextMeeting ? nextTrayEvent(events, at) : undefined, d.recent(), at, os, systemTrayTime)
+    items = trayItems(m ? { id: m.id, title: m.title, paused, fallingBehind } : null, showNextMeeting ? nextTrayEvent(events, at) : undefined, d.recent(), at, systemTrayTime)
     if (!tray) return
     tray.setContextMenu(Menu.buildFromTemplate(template(items)))
     updateLook()
   }
   const setVisible = (on: boolean) => {
-    visible = on
     if (!on || !d.show) {
       clearTimeout(boundary)
       tray?.destroy()
       tray = undefined
       lastTitle = lastTooltip = undefined
     } else if (!tray) {
-      iconName = themedIcon(look(activeMeeting()).icon)
+      iconName = look(activeMeeting()).icon
       tray = new Tray(image(iconName))
       tray.on('mouse-down', refresh)
-      // Windows: a left click opens Sufflor and a right click shows the menu (Linux trays mostly show the menu)
-      if (os !== 'darwin') tray.on('click', () => d.open())
     }
     refresh()
   }
@@ -146,11 +127,7 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
       console.warn('Menu bar calendar unavailable', error)
     }
   }
-  setVisible(visible)
-  void d.host?.().then((yes) => {
-    hosted = yes
-    if (!yes) console.warn('TRAY no tray host here (GNOME needs the AppIndicator extension): closing the window minimises it')
-  })
+  setVisible(d.visible !== false)
   let calendar: NodeJS.Timeout
   const tick = () => {
     clearTimeout(calendar)
@@ -160,10 +137,8 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
   }
   tick()
   powerMonitor.on('resume', tick)
-  if (os !== 'darwin') nativeTheme.on('updated', updateLook)
   app.on('will-quit', () => {
     clearInterval(clock); clearTimeout(calendar); clearTimeout(boundary); powerMonitor.off('resume', tick)
-    if (os !== 'darwin') nativeTheme.off('updated', updateLook)
   })
   onMeetingChange(refresh)
   onLanguage(refresh)
@@ -178,9 +153,5 @@ export function createTray(d: { show: boolean; visible?: boolean; showNextMeetin
     setVisible, setShowNextMeeting: (on: boolean) => { showNextMeeting = on; refresh() },
     refresh, refreshCalendar, items: () => { refresh(); return items.map((i) => i.label) },
     click: (id: TrayItem['id']) => act(id, items.find(i => i.id === id)?.eventId),
-    /** whether the person can see the icon (on in Settings, and a tray to show it in): closing hides the window only then */
-    shown: () => visible && hosted,
-    /** for tests: each item's shortcut */
-    accelerators: () => Object.fromEntries(items.filter((i) => i.accelerator).map((i) => [i.label, i.accelerator])),
   }
 }

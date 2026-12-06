@@ -107,9 +107,8 @@ describe('Home Agenda', () => {
   afterEach(() => vi.unstubAllGlobals())
   it('starts shown and restores the chosen layout when Home remounts', () => {
     const stored = new Map<string, string>()
-    const capabilities = { calendar: true }
     vi.stubGlobal('window', {
-      yogurt: { capabilities }, matchMedia: () => ({ matches: true }),
+      matchMedia: () => ({ matches: true }),
       localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) },
     })
     const render = () => renderToStaticMarkup(createElement(Home, { open() {}, openSearch() {} }))
@@ -120,8 +119,5 @@ describe('Home Agenda', () => {
     expect(render()).not.toContain('class="native-agenda"')
     saveAgendaOpen(true)
     expect(render()).toContain('class="native-agenda"')
-    capabilities.calendar = false
-    expect(render()).toContain('native-home no-agenda')
-    expect(render()).not.toContain('id="home-agenda"')
   })
 })

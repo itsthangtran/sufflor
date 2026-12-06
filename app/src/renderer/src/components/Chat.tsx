@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { LibrarySource } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
-import { keys, onMac } from '../keys'
 import { AskBubble } from './Icons'
 import { setToastDialog } from './TrashToast'
 import { AskConversation } from './AskConversation'
@@ -141,13 +140,13 @@ export function Ask({ id, recording, anchor, onSource }: { id: string; recording
   </dialog>
   return <>
     <button id="meeting-ask" ref={trigger} data-testid="chat-open" className="workspace-button chat-trigger" type="button" aria-expanded={open} aria-controls="meeting-chat"
-      title={onMac() ? t('Ask Sufflor (⌘J)') : `${t('Ask Sufflor')} (${keys('⌘J')})`} onClick={() => {
+      title={t('Ask Sufflor (⌘J)')} onClick={() => {
         if (open && !closing.current) { close(); return }
         // Programmatic and pointer opens share the same anchored motion.
         if (closing.current) { closing.current = false; morph(true) }
         animateOpen.current = true; setError(false); setOpen(true)
         panel.current?.querySelector('textarea')?.focus({ preventScroll: true })
-      }}><AskBubble className="flex-none" size={16} aria-hidden="true" /><span>{t('Ask Sufflor')}</span><kbd aria-hidden="true">{keys('⌘J')}</kbd></button>
+      }}><AskBubble className="flex-none" size={16} aria-hidden="true" /><span>{t('Ask Sufflor')}</span><kbd aria-hidden="true">⌘J</kbd></button>
     {anchor && createPortal(conversation, anchor)}
   </>
 }

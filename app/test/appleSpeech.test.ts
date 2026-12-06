@@ -3,11 +3,10 @@ import { appleSpeechAvailable, languageCode, pickSpeechLocale, speechDisagrees, 
 
 describe("Apple's on-device speech: where it may run", () => {
   it('needs macOS 26 (Darwin 25) on Apple Silicon', () => {
-    expect(appleSpeechAvailable({ platform: 'darwin', arch: 'arm64', osRelease: '25.4.0' })).toBe(true)
-    expect(appleSpeechAvailable({ platform: 'darwin', arch: 'arm64', osRelease: '26.0.0' })).toBe(true)
-    expect(appleSpeechAvailable({ platform: 'darwin', arch: 'arm64', osRelease: '24.6.0' })).toBe(false)
-    expect(appleSpeechAvailable({ platform: 'darwin', arch: 'x64', osRelease: '25.4.0' })).toBe(false)
-    expect(appleSpeechAvailable({ platform: 'win32', arch: 'arm64', osRelease: '25.4.0' })).toBe(false)
+    expect(appleSpeechAvailable({ arch: 'arm64', osRelease: '25.4.0' })).toBe(true)
+    expect(appleSpeechAvailable({ arch: 'arm64', osRelease: '26.0.0' })).toBe(true)
+    expect(appleSpeechAvailable({ arch: 'arm64', osRelease: '24.6.0' })).toBe(false)
+    expect(appleSpeechAvailable({ arch: 'x64', osRelease: '25.4.0' })).toBe(false)
   })
 })
 

@@ -7,9 +7,9 @@ import { isoOf, type Spoken } from '../../shared/spoken'
  * away. Its model is downloaded once through AssetInventory, like Sufflor's own models; no audio leaves the Mac.
  * Whisper stays everywhere else, and for the saved transcript: on real meetings whisper got 19.5% of words wrong, Apple 25.0%.
  */
-export type SpeechHost = { platform: string; arch: string; /** the kernel's version, e.g. 25.4.0 (macOS 26 is Darwin 25) */ osRelease: string }
+export type SpeechHost = { arch: string; /** the kernel's version, e.g. 25.4.0 (macOS 26 is Darwin 25) */ osRelease: string }
 
-export const appleSpeechAvailable = (h: SpeechHost): boolean => h.platform === 'darwin' && h.arch === 'arm64' && Number(h.osRelease.split('.')[0]) >= 25
+export const appleSpeechAvailable = (h: SpeechHost): boolean => h.arch === 'arm64' && Number(h.osRelease.split('.')[0]) >= 25
 
 /** whisper's language names → ISO 639-1 codes (what a locale starts with) */
 const CODES: Record<string, string> = {

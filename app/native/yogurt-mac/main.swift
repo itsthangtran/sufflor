@@ -397,7 +397,7 @@ func callWindows(_ app: AXUIElement, _ id: String) -> (wins: [AXUIElement], tab:
     }, nil)
   }
   // Teams keeps its chat and calendar in windows shaped like the call's: only a window with a call control (Leave,
-  // Mute) is a call, so an open chat can't hide a call in another app (#72). The same controls as Linux (calls.rs).
+  // Mute) is a call, so an open chat can't hide a call in another app (#72).
   // Each window is asked for its page too, one cheap call each: that made Ardia build its page (#123), and the app-wide
   // ask alone left Teams with no Leave button (#138).
   if id.hasPrefix("com.microsoft.teams") {

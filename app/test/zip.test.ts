@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import yazl from 'yazl'
-import { pack, packPortable, unpack, unpackPortable } from '../src/main/zip'
+import { pack, unpack, unpackPortable } from '../src/main/zip'
 
 vi.mock('node:child_process', async (original) => {
   const actual = await original<typeof import('node:child_process')>()
@@ -69,24 +69,7 @@ async function evilZip(safe: string, evil: string): Promise<string> {
   return file
 }
 
-describe('backup zip, everywhere', () => {
-  it('packs and unpacks a folder unchanged: both audio formats, spaces and names in other scripts', async () => {
-    const zip = join(tmp(), 'Sufflor backup.zip'), out = tmp()
-    await packPortable(sample(), zip)
-    await unpackPortable(zip, out)
-    same(out)
-  })
-
-  it('streams a large recording through without changing a byte', async () => {
-    const src = tmp(), zip = join(tmp(), 'big.zip'), out = tmp()
-    const big = Buffer.alloc(48 * 1024 * 1024)
-    for (let i = 0; i < big.length; i += 4096) big.writeUInt32LE(i, i)
-    writeFileSync(join(src, 'them.ogg'), big)
-    await packPortable(src, zip)
-    await unpackPortable(zip, out)
-    expect(readFileSync(join(out, 'them.ogg')).equals(big)).toBe(true)
-  })
-
+describe('portable backup reader', () => {
   it('restores a backup made on a Mac: its names come out right and the Mac-only extras stay out', async () => {
     const out = tmp()
     await unpackPortable(join(import.meta.dirname, 'fixtures', 'ditto-backup.zip'), out)
@@ -116,8 +99,7 @@ describe('backup zip, everywhere', () => {
   })
 
   // ditto has no ZIP64 and keeps only the low 32 bits of offsets past 4 GB. A sparse file makes one without writing 4 GB
-  // (NTFS fills the gap for real, so not on Windows; the reader is the same code there)
-  it.skipIf(process.platform === 'win32')('restores a Mac backup over 4 GB, which ditto writes without ZIP64', async () => {
+  it('restores a Mac backup over 4 GB, which ditto writes without ZIP64', async () => {
     const zip = join(tmp(), 'big.zip'), out = tmp(), fd = openSync(zip, 'w')
     const entries: Array<{ name: string; data: Buffer; method: number; at: number; size: number; crc: number }> = []
     let at = 0
@@ -161,7 +143,7 @@ describe('backup zip, everywhere', () => {
     await expect(unpackPortable(f, tmp())).rejects.toThrow()
   })
 
-  it('pack and unpack round-trip on this computer, whichever way it zips', async () => {
+  it('round-trips a backup with both audio formats and non-ASCII paths', async () => {
     const zip = join(tmp(), 'b.zip'), out = tmp()
     await pack(sample(), zip)
     await unpack(zip, out)
@@ -169,8 +151,7 @@ describe('backup zip, everywhere', () => {
   })
 })
 
-// the Mac zips with ditto: archives must cross both ways
-describe.skipIf(process.platform !== 'darwin')('backup zip, Mac and the others', () => {
+describe('Mac backup ZIP compatibility', () => {
   it('ditto archives unpack with the portable reader', async () => {
     const zip = join(tmp(), 'mac.zip'), out = tmp()
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', sample(), zip])
@@ -178,11 +159,11 @@ describe.skipIf(process.platform !== 'darwin')('backup zip, Mac and the others',
     same(out)
   })
 
-  it('portable archives unpack with ditto', async () => {
-    const zip = join(tmp(), 'win.zip'), out = tmp()
-    await packPortable(sample(), zip)
-    execFileSync('/usr/bin/ditto', ['-x', '-k', zip, out])
-    same(out)
+  it('unpacks a portable archive through the Mac import entry point', async () => {
+    const out = tmp()
+    await unpack(await rawZip([{ name: 'manifest.json', data: '{}' }, { name: 'meetings/m1/me.ogg', data: 'opus' }]), out)
+    expect(tree(out)).toEqual(['manifest.json', 'meetings/', 'meetings/m1/', 'meetings/m1/me.ogg'])
+    expect(readFileSync(join(out, 'meetings/m1/me.ogg'), 'utf8')).toBe('opus')
   })
 
   // past 4 GB a Windows or Linux backup needs ZIP64, which ditto can't read

@@ -1,7 +1,5 @@
 import type { Access, PermissionKind } from '../../../shared/types'
-import { settingsPage } from '../../../shared/platform'
 import { t } from '../../../shared/i18n'
-import { osWords } from '../keys'
 import { permissionCopy } from '../permissionCopy'
 import { ExternalLink } from './Icons'
 
@@ -24,13 +22,13 @@ export function PermissionRow({ kind, status, onAsk }: { kind: PermissionKind; s
         </p>
         <p className="settings-description">{c.reason}</p>
       </div>
-      {status !== 'restricted' && (ask || settingsPage(globalThis.window?.yogurt?.os ?? 'darwin', kind)) ? (
+      {status !== 'restricted' && (
         <button data-testid={ask ? 'permission-ask' : 'permission-open'} onClick={ask ? onAsk : () => void window.yogurt.permissions.open(kind)}
           className={`workspace-button settings-action${granted ? '' : ' primary'}`}>
-          <span>{!status || granted ? t('Manage') : turnOn ? t('Turn on') : osWords({ mac: t('Open System Settings'), other: t('Open Settings') })}</span>
+          <span>{!status || granted ? t('Manage') : turnOn ? t('Turn on') : t('Open System Settings')}</span>
           {!ask && <ExternalLink size={13} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />}
         </button>
-      ) : null}
+      )}
     </li>
   )
 }

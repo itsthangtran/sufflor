@@ -13,14 +13,14 @@ export type CalEvent = { id: string; title: string; start: number; end: number; 
 export type CalendarSource = { id: string; name: string; source: string; color?: string }
 export const eventIds = (event: CalEvent): string[] => [event.id, ...(event.aliases ?? [])]
 export const matchesEvent = (event: CalEvent, id: string | null): boolean => !!id && eventIds(event).includes(id)
-/** error: the Mac helper failed, so Sufflor can't tell (not the same as access turned off). unsupported: no calendar on this computer (Windows, Linux) */
-export type CalendarStatus = 'granted' | 'denied' | 'notDetermined' | 'error' | 'unsupported'
+/** error: the Mac helper failed, so Sufflor can't tell (not the same as access turned off). */
+export type CalendarStatus = 'granted' | 'denied' | 'notDetermined' | 'error'
 
 /** yogurt-mac: JSON out, or a readable error */
 export type Helper = (args: string[]) => Promise<unknown>
 
 export function helperPath(): string {
-  const file = helperFile('system', process.platform)
+  const file = helperFile('system')
   const candidates = [
     process.resourcesPath && join(process.resourcesPath, 'bin', file),
     join(__dirname, '../../resources/bin', file),
@@ -33,7 +33,7 @@ export function helperPath(): string {
 export function createHelperRunner(path: () => string) {
   const running = new Set<ChildProcess>()
   const run: Helper = (args) => new Promise((resolve, reject) => {
-    const child = execFile(path(), args, { timeout: 150_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+    const child = execFile(path(), args, { timeout: 150_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       running.delete(child)
       if (err) return reject(new Error(stderr.trim() || err.message))
       try { resolve(JSON.parse(stdout)) } catch { reject(new Error('The Mac helper gave an answer Sufflor could not read.')) }
@@ -64,41 +64,23 @@ const asStatus = (v: unknown): CalendarStatus => {
   const s = (v as { status?: string } | null)?.status
   return s === 'granted' ? 'granted' : s === 'notDetermined' ? 'notDetermined' : 'denied'
 }
-let supported = true
-/** Windows and Linux have no calendar (capabilities().calendar): the helper is never asked, and nothing shows it */
-export const setCalendarSupported = (on: boolean) => { supported = on; if (!on) status = 'unsupported' }
 
-/**
- * Windows and Linux: the calendar comes from calendar links (calendarLink/), which answer what the Mac helper answers
- * here (status, calendars, events in its shape), so the rest of Sufflor never knows the difference. null: the helper.
- */
 export type CalendarLinkSource = { status(): 'granted' | 'notDetermined'; calendars(): Promise<CalendarSource[]>; events(fromMs: number, toMs: number, unavailable?: string[], hidden?: string[]): Promise<unknown[]> }
 let links: CalendarLinkSource | null = null
-/** a Mac: links are added next to the Mac's own calendars (Settings), never instead of them */
-let alongside = false
-/** a Mac's own calendar access, apart from the links */
+/** Links are added next to the Mac's own calendars, never instead of them. */
+export const setCalendarLinkSource = (source: CalendarLinkSource | null) => { links = source }
 let macStatus: CalendarStatus = 'notDetermined'
-export const setCalendarLinkSource = (s: CalendarLinkSource | null, o: { alongside?: boolean } = {}) => {
-  links = s; alongside = !!s && !!o.alongside
-  if (s && !alongside) status = s.status()
-}
-/** the Mac's own calendar access, apart from any links (Settings shows both) */
-export const systemCalendarStatus = (): CalendarStatus => (links && !alongside ? 'unsupported' : macStatus)
+export const systemCalendarStatus = (): CalendarStatus => macStatus
 /** with links alongside, a connected link is a calendar even while the Mac's own one isn't allowed */
 const overall = (mac: CalendarStatus): CalendarStatus => (links && mac !== 'granted' && links.status() === 'granted' ? 'granted' : mac)
 
 export async function refreshCalendarStatus(): Promise<CalendarStatus> {
-  if (links && !alongside) return status = links.status()
-  if (!supported) macStatus = 'unsupported'
-  else try { macStatus = asStatus(await helper(['calendar-status'])) } catch { macStatus = 'error' }
+  try { macStatus = asStatus(await helper(['calendar-status'])) } catch { macStatus = 'error' }
   return status = overall(macStatus)
 }
 /** Asks once with the system's own prompt */
 export async function requestCalendarAccess(): Promise<CalendarStatus> {
-  // a link has no prompt: it is connected when one is pasted (Settings or the first run)
-  if (links && !alongside) return status = links.status()
-  if (!supported) macStatus = 'unsupported'
-  else try { macStatus = asStatus(await helper(['calendar-auth'])) } catch { macStatus = 'error' }
+  try { macStatus = asStatus(await helper(['calendar-auth'])) } catch { macStatus = 'error' }
   return status = overall(macStatus)
 }
 
@@ -115,7 +97,7 @@ export const setCalendarSelection = (read: typeof calendarSelection) => { calend
 export async function calendars(): Promise<CalendarSource[]> {
   if (await refreshCalendarStatus() !== 'granted') return []
   const linked = links ? await links.calendars() : []
-  if ((links && !alongside) || macStatus !== 'granted') return linked
+  if (macStatus !== 'granted') return linked
   try {
     const raw = await helper(['calendars'])
     if (!Array.isArray(raw)) throw new Error('Invalid calendars')
@@ -163,13 +145,12 @@ export function parseEvents(raw: unknown, hidden: string[] = []): CalEvent[] {
 export async function upcoming(fromMs: number, toMs: number, keep?: 'link-event' | ((event: CalEvent) => boolean), unavailable?: string[], { fullRange = false } = {}): Promise<CalEvent[]> {
   if (await refreshCalendarStatus() !== 'granted') return []
   try {
-    const fromMac = !links || (alongside && macStatus === 'granted')
-    const mac = fromMac ? await helper(['events', new Date(fromMs).toISOString(), new Date(toMs).toISOString(), ...(fullRange ? ['--full-range'] : [])]).catch(() => {
+    const mac = macStatus === 'granted' ? await helper(['events', new Date(fromMs).toISOString(), new Date(toMs).toISOString(), ...(fullRange ? ['--full-range'] : [])]).catch(() => {
       macStatus = 'error'
       status = overall(macStatus)
       return []
     }) : []
-    if (alongside && macStatus === 'error' && links?.status() === 'granted') unavailable?.push(t('Calendar'))
+    if (macStatus === 'error' && links?.status() === 'granted') unavailable?.push(t('Calendar'))
     const selection = calendarSelection()
     const raw = [...(links ? await links.events(fromMs, toMs, unavailable, selection.hiddenCalendarIds) : []), ...(Array.isArray(mac) ? mac : [])]
     const events = parseEvents(raw, selection.hiddenCalendarIds)

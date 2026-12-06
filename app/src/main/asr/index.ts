@@ -13,7 +13,6 @@ import { appleSpeechAvailable, installSpeechLocale, readSpeechLocales, speechDis
 import { whisperLanguage, type Spoken } from '../../shared/spoken'
 import { basename, dirname, join } from 'node:path'
 import { createWhisperServer, parakeetServerPath, recoverer, vadModelPath, whisperServerPath, type WhisperServer } from './server'
-import { clipStart, hearsClip } from './speedCheck'
 import { createTranscriber, type Line, type Target, type Transcribe } from './transcribe'
 import { engineFor, parakeetCovers } from './parakeet'
 import { meetingWords, respell, whisperPrompt } from '../vocab'
@@ -161,23 +160,16 @@ let idleMs = SERVER_IDLE_MS
 /** a live meeting's transcript came out incomplete and its saved recording is queued (savedTranscription picks it up) */
 let queuedListener: ((id: string) => void) | undefined
 
-/** whisper-server left the graphics card during a meeting (Windows and Linux) */
-let gpuOffListener: (() => void) | undefined
-export function onWhisperGpuOff(cb: () => void) { gpuOffListener = cb }
-
 /** One whisper-server while meetings need it: started (warmed up) when one starts, let go a while after the last */
-/** keepCpu: the speed check found the processor faster than the graphics here: whisper never tries the graphics */
-function serverFor(model: string, pidFile: string | undefined, make?: (model: string, pidFile?: string) => WhisperServer, o: { cpuOnly?: boolean; keepCpu?: boolean; slot?: Slot } = {}): WhisperServer {
+function serverFor(model: string, pidFile: string | undefined, make?: (model: string, pidFile?: string) => WhisperServer, slot: Slot = 'whisper'): WhisperServer {
   clearTimeout(idleTimer)
-  const slot = o.slot ?? 'whisper'
   const key = `${model}|${pidFile}`
   const have = servers.get(slot)
   if (have?.key === key) return have.srv
   void have?.srv.stop()
-  // Parakeet: Metal on a Mac; on Windows and Linux always the processor, where it was timed (never Vulkan, which nobody measured)
   const srv = make ? make(model, pidFile)
-    : slot === 'parakeet' ? createWhisperServer({ binary: parakeetServerPath(), engine: 'parakeet', model, pidFile, cpuOnly: process.platform !== 'darwin' })
-    : createWhisperServer({ binary: whisperServerPath(), model, pidFile, vadModel: vadModelPath(), gpuFallback: process.platform !== 'darwin' && !o.keepCpu, cpuOnly: o.cpuOnly || o.keepCpu, onGpuOff: () => gpuOffListener?.(), checkGpu: async (url) => { const clip = clipStart(); return !clip || hearsClip(url, clip) } })
+    : slot === 'parakeet' ? createWhisperServer({ binary: parakeetServerPath(), engine: 'parakeet', model, pidFile })
+    : createWhisperServer({ binary: whisperServerPath(), model, pidFile, vadModel: vadModelPath() })
   servers.set(slot, { srv, key })
   return srv
 }
@@ -203,8 +195,6 @@ export function hookTranscription(p: {
   modelPath: () => string | undefined
   /** On a small Mac, let the notes models go before loading speech; capture keeps feeding the pipeline. */
   beforeLoad?: () => Promise<void> | undefined
-  /** smaller speech models already on disk, best first: one takes over when the processor is too slow for the model (#156) */
-  smallerModels?: () => string[]
   send: (seg: Omit<Segment, 'id'>) => void
   /** saved echoes changed during recording or the final sweep: the window reads them again */
   refresh?: (meetingId: string) => void
@@ -248,10 +238,6 @@ export function hookTranscription(p: {
   spoken?: () => Spoken
   /** a live transcript came out incomplete (whisper-server died, #127): its saved recording waits to be transcribed */
   queued?: (meetingId: string) => void
-  /** Windows and Linux, from the speed check: whisper on the processor alone (faster there than the built-in graphics) */
-  cpuOnly?: () => boolean
-  /** Windows and Linux, from the speed check: no speech model keeps up live, so meetings are transcribed after they end */
-  afterMeeting?: () => boolean
   /** the meeting's folder, where the mic without echo is kept for listening back (#166); none: not kept */
   meetingDir?: (meetingId: string) => string
 }): () => void {
@@ -294,24 +280,20 @@ export function hookTranscription(p: {
     else {
       const model = p.modelPath()
       if (model) {
-        const keepCpu = !!p.cpuOnly?.()
-        let srv = serverFor(model, p.pidFile, p.server, { keepCpu })
+        const srv = serverFor(model, p.pidFile, p.server)
         srv.resetBudget()
-        // no other meeting on it: a graphics card set aside earlier gets another chance (#156: it stayed off until a restart)
-        if (!sessions.size) srv.gpuAgain(later ? 'a saved recording' : 'a new meeting')
         const pk = parakeetTrouble ? undefined : p.parakeet?.()
         const told = options?.language ?? whisperLanguage(spokenNow())
         const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
-        const pkSrv = pk && serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, { slot: 'parakeet' })
-        // the small whisper, where the main one is a bigger model: on the processor on Windows and Linux (it is tiny, and the graphics card stays the main whisper's)
-        const lidSrv = pk && pk.lid !== model ? serverFor(pk.lid, pidBeside('whisper-server-lid.pid'), p.server, { slot: 'lid', keepCpu: process.platform !== 'darwin' }) : undefined
+        const pkSrv = pk && serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, 'parakeet')
+        const lidSrv = pk && pk.lid !== model ? serverFor(pk.lid, pidBeside('whisper-server-lid.pid'), p.server, 'lid') : undefined
         pkSrv?.resetBudget(); lidSrv?.resetBudget()
         // which engine and why, for reports: the kill switch, Parakeet not there yet, or who reads what
         console.info('ASR', `${later ? 'a saved recording' : 'meeting start'}: ${!pk ? `whisper (${basename(model)}) reads every language: ${p.parakeetOff?.() ?? (parakeetTrouble && `parakeet-server failed earlier (${parakeetTrouble}); it is tried again when Sufflor is next started`) ?? 'Parakeet is not in use on this computer (not downloaded and checked yet, or too slow here)'}`
           : told ? (parakeetCovers(told) ? `Parakeet (${basename(pk.model)}) reads both tracks, the language is given as ${told}; whisper (${basename(model)}) stands by` : `whisper (${basename(model)}) reads both tracks: Parakeet does not know ${told}`)
           : `Multi-language: whisper (${basename(pk.lid)}) hears each track's language first, then Parakeet (${basename(pk.model)}) reads the languages it covers and whisper (${basename(model)}) the rest`}`)
-        // the models take a few seconds to load: start now, so the first chunk does not wait for them (not for a meeting read after it ends)
-        if (!pk) { if (later || !p.afterMeeting?.()) url(srv).catch((e) => console.error('whisper-server did not start', e)) }
+        // Warm the model now so the first chunk needn't wait for it to load.
+        if (!pk) url(srv).catch((e) => console.error('whisper-server did not start', e))
         else {
           if (!told || parakeetCovers(told)) url(pkSrv!).catch((e) => console.error('parakeet-server did not start', e))
           // the whisper that hears languages (Multi-language only); the bigger one starts when a track needs it
@@ -323,53 +305,13 @@ export function hookTranscription(p: {
           s.pipeline?.pause()
           warnOnce('live-paused')
         }
-        const tried = new Set([model])
-        let reading = model
-        let judged: WhisperServer | undefined
-        /**
-         * On the processor and slower than the audio (#156): a smaller model already on disk takes over, or live
-         * transcription pauses. A saved recording has no hurry: it just takes longer.
-         */
-        const tooSlow = () => {
-          if (later || judged === srv || !srv.tooSlow) return
-          judged = srv
-          const why = `whisper-server on the processor reads ${basename(reading)} at ${srv.cpuRtf ? `${srv.cpuRtf.toFixed(2)} x` : 'more than'} the audio's length`
-          const next = (p.smallerModels?.() ?? []).find((m) => !tried.has(m))
-          // only when no other meeting shares the server
-          if (next && [...sessions.values()].every((x) => x === s)) {
-            tried.add(next); reading = next
-            console.warn(`ASR ${why}: ${basename(next)} takes over for the rest of this meeting`)
-            srv = serverFor(next, p.pidFile, p.server, { cpuOnly: true, keepCpu })
-            srv.resetBudget()
-            url(srv).catch((e) => console.error('whisper-server did not start', e))
-            return
-          }
-          pauseLive(why)
-        }
-        // relaunches spent: nothing more goes to whisper this meeting
-        const gaveUp = () => { if (!later) pauseLive('whisper-server will not be started again this meeting') }
-        /** a server beside the main whisper: on the processor and slower than the audio, live transcription pauses (the recording finishes it) */
-        const beside = (x: WhisperServer, name: string, onSlow = pauseLive): Target => {
-          const slow = () => { if (!later && x.tooSlow) onSlow(`${name} on the processor reads at ${x.cpuRtf ? `${x.cpuRtf.toFixed(2)} x` : 'more than'} the audio's length`) }
-          return { url: () => url(x), recover: (reason, used) => recoverer(x, { slow, gaveUp: () => { if (!later) pauseLive(`${name} will not be started again this meeting`) } })(reason, used),
-            timeoutMs: (n) => (later && x.cpuOnly ? Math.max(x.timeoutMs(n), Math.round((n / 16) * 10)) : x.timeoutMs(n)), onTimed: (n, ms, used) => { x.timed(n, ms, used); slow() } }
-        }
-        /**
-         * Parakeet on the processor slower than the audio, while whisper is on the graphics card (#217: a modest processor
-         * beside an RTX 5070): whisper reads both tracks for the rest of the meeting instead of live transcription pausing.
-         */
-        let handedOff = false
-        const parakeetSlow = (why: string) => {
-          if (handedOff) return
-          if (srv.cpuOnly) return pauseLive(why)
-          handedOff = true
-          console.warn(`ASR ${why}: whisper on the graphics card reads both tracks for the rest of this meeting`)
-          try { p.wantWhisper?.() } catch (e) { console.error('asking for the bigger whisper failed', e) }
-        }
-        // parakeet-server that can't be brought back pauses nothing: the transcriber hands its chunks, then its track, to whisper
-        const pkTarget = pkSrv && { ...beside(pkSrv, 'parakeet-server', parakeetSlow), recover: (reason: 'gone' | 'timeout', used?: string) => recoverer(pkSrv, { slow: () => { if (!later && pkSrv.tooSlow) parakeetSlow('parakeet-server on the processor is slower than the audio') } })(reason, used) }
+        const whisperTarget = (server: WhisperServer): Target => ({ url: () => url(server), recover: recoverer(server, () => {
+          if (!later) pauseLive('whisper-server will not be started again this meeting')
+        }) })
+        // If Parakeet cannot restart, the transcriber sends its chunks to Whisper without pausing.
+        const pkTarget = pkSrv && { url: () => url(pkSrv), recover: recoverer(pkSrv) }
         const parakeet = pkTarget && {
-          ...pkTarget, ...(lidSrv ? { lid: beside(lidSrv, 'whisper-server') } : {}), handedOff: () => handedOff,
+          ...pkTarget, ...(lidSrv ? { lid: whisperTarget(lidSrv) } : {}),
           onFailed: (f: { track: Track; error: unknown; never: boolean }) => {
             const why = f.error instanceof Error ? f.error.message : String(f.error)
             if (f.never && !parakeetTrouble) { parakeetTrouble = why; console.warn('ASR', `parakeet-server never answered in this meeting (${why}): the next meetings start on whisper, and it is tried again when Sufflor is next started`) }
@@ -379,15 +321,10 @@ export function hookTranscription(p: {
             console.info('ASR', `${track}: ${engine === 'parakeet' ? 'Parakeet' : 'whisper'} reads this track: ${why}`)
             // the small whisper is all there is yet: this meeting is read again once the bigger one is in
             if (engine === 'whisper' && !later && pk!.lid === model) { try { p.weakWhisper?.(id) } catch (e) { console.error('noting a meeting to read again failed', e) } }
-            // whisper can't keep up live on this computer (the speed check): the track's meeting is read from its recording
-            if (engine === 'whisper' && !later && p.afterMeeting?.()) pauseLive(`whisper reads the ${track} track (${why}) and can't keep up live on this computer`)
           },
           onUncovered: (language: string) => { try { p.uncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) } },
         }
-        transcribe = createTranscriber({ ...(parakeet ? { parakeet } : {}), url: () => url(srv), recover: (reason, used) => recoverer(srv, { slow: tooSlow, gaveUp })(reason, used),
-          // a saved recording has no hurry: on the processor a request may take 10 times its audio
-          timeoutMs: (n) => (later && srv.cpuOnly ? Math.max(srv.timeoutMs(n), Math.round((n / 16) * 10)) : srv.timeoutMs(n)),
-          onTimed: (n, ms, used) => { srv.timed(n, ms, used); tooSlow() },
+        transcribe = createTranscriber({ ...whisperTarget(srv), ...(parakeet ? { parakeet } : {}),
           onLanguage: (_t, lang, chars, locked) => hear(lang, chars, locked), prompt: promptOf,
           language: () => options?.language ?? whisperLanguage(spokenNow()), signal: options?.signal })
       } else {
@@ -443,13 +380,6 @@ export function hookTranscription(p: {
         cleanMic: cleanMic && ((ms, x) => cleanMic.push(ms, x)) }) : null,
     }
     if (s.speech) s.pipeline?.setQuickReads(false)
-    // the speed check found no speech model that keeps up live here: the meeting is recorded, and the saved recording
-    // gives the transcript once it ends (never a refusal to record). Not with Parakeet, which only reads live where it keeps up.
-    if (!later && s.pipeline && p.afterMeeting?.() && !p.parakeet?.()) {
-      console.info('ASR this computer transcribes meetings after they end: live transcription is off')
-      s.pipeline.pause()
-      setTimeout(() => warnOnce('live-paused'), NO_MODEL_NOTE_DELAY_MS)
-    }
     sessions.set(id, s)
     return s
   }

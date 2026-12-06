@@ -11,25 +11,17 @@ describe('elapsed time', () => {
   })
 })
 
-describe('recording hints on Windows and Linux', () => {
-  const hint = (os: string, ...codes: ('no-mic' | 'no-system-audio')[]) => {
-    const w = new WidgetModel(os)
+describe('recording permission hints', () => {
+  const hint = (...codes: ('no-mic' | 'no-system-audio')[]) => {
+    const w = new WidgetModel()
     w.start(m)
     for (const c of codes) w.warn(c)
     return w.view(2000)?.note
   }
-  it('a Mac keeps its words', () => {
-    expect(hint('darwin', 'no-mic')?.text).toBe("Sufflor can't hear your mic. Allow it in System Settings.")
-    expect(new WidgetModel().view(0)).toBeNull()
-  })
-  it("Windows points to its own microphone setting, Linux to the sound settings, and neither speaks of System Settings", () => {
-    expect(hint('win32', 'no-mic')).toMatchObject({ code: 'no-mic', text: "Sufflor can't hear your mic. Turn on microphone access for desktop apps in Windows Settings." })
-    expect(hint('linux', 'no-mic')).toMatchObject({ code: 'no-mic', text: "Sufflor can't hear your mic. Check your sound settings." })
-    for (const os of ['win32', 'linux']) {
-      expect(hint(os, 'no-system-audio')).toMatchObject({ code: 'no-system-audio', text: "Sufflor can't hear the call audio on this computer." })
-      expect(hint(os, 'no-mic', 'no-system-audio')?.text).not.toMatch(/System Settings/)
-      expect(hint(os, 'no-mic', 'no-system-audio')?.missingAudio).toEqual(['mic', 'systemAudio'])
-    }
+  it('points to System Settings for the missing permissions', () => {
+    expect(hint('no-mic')).toMatchObject({ code: 'no-mic', text: "Sufflor can't hear your mic. Allow it in System Settings." })
+    expect(hint('no-system-audio')).toMatchObject({ code: 'no-system-audio', text: "Sufflor can't hear the call audio. Allow it in System Settings." })
+    expect(hint('no-mic', 'no-system-audio')).toMatchObject({ code: 'no-mic', missingAudio: ['mic', 'systemAudio'], text: "Sufflor can't hear your microphone or the call. Turn on microphone and call audio in System Settings." })
   })
 })
 
@@ -179,7 +171,7 @@ describe('stopped because the call ended', () => {
 describe('a notice about the transcript', () => {
   // #217: "Live transcription paused" held the recorder open over other windows for the rest of a 2 h meeting
   it.each(['live-paused', 'transcribe-failed', 'no-speech-model', 'falling-behind'] as const)('%s opens the recorder to say so, then lets it close; hovering still shows it', (code) => {
-    const w = new WidgetModel('win32')
+    const w = new WidgetModel()
     w.start(m)
     w.warn(code, 5000)
     expect(w.view(5000)?.note).toMatchObject({ tone: 'hint' })
@@ -190,13 +182,13 @@ describe('a notice about the transcript', () => {
     expect(later?.text).toBe(w.view(5000)?.note?.text)
   })
   it('a warning the person can act on stays up until it is fixed', () => {
-    const w = new WidgetModel('win32')
+    const w = new WidgetModel()
     w.start(m)
     w.warn('no-mic', 5000)
     expect(w.view(5000 + 3_600_000)?.note?.passed).toBeUndefined()
   })
   it('the same notice again does not open the recorder again; a pause after another notice does', () => {
-    const w = new WidgetModel('win32')
+    const w = new WidgetModel()
     w.start(m)
     w.warn('falling-behind', 5000)
     w.warn('falling-behind', 60_000)

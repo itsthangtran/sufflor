@@ -3,14 +3,11 @@ import type { VoiceModelState } from '../shared/beta'
 import { audioUpload } from './audioUpload'
 import type { WidgetLayout } from '../shared/widgetMorph'
 import { contextBridge, ipcRenderer } from 'electron'
-import { capabilities, platformOf } from '../shared/platform'
 import { phoneCompanionOn, type CompanionStatus } from '../shared/companion'
 import type { AutoExportState, ChatView, ConversationSummary, ConversationView, NoteView, PromptAction, SetupState, UpdateStatus, WidgetView, YogurtApi } from '../shared/types'
 
 const api: YogurtApi = {
   reportRendererError: report => ipcRenderer.send('renderer:error', report),
-  platform: process.platform,
-  os: platformOf(process.platform, process.env),
   agent: {
     status: () => ipcRenderer.invoke('agent:status'),
     models: () => ipcRenderer.invoke('agent:models'),
@@ -34,7 +31,6 @@ const api: YogurtApi = {
       return () => { ipcRenderer.removeListener('agent:event', on) }
     },
   },
-  capabilities: capabilities(platformOf(process.platform, process.env)),
   fake: process.env.YOGURT_FAKE === '1',
   phone: phoneCompanionOn(process.env),
   models: {
@@ -322,7 +318,6 @@ const api: YogurtApi = {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     setTheme: (v) => ipcRenderer.invoke('settings:theme', v),
-    setShowInMenuBar: (on) => ipcRenderer.invoke('settings:menu-bar', on),
     setShowNextMeeting: (on) => ipcRenderer.invoke('settings:next-meeting', on),
     setShowRecordingPill: (on) => ipcRenderer.invoke('settings:recording-pill', on),
     setAppVisibility: (choice) => ipcRenderer.invoke('settings:visibility', choice),

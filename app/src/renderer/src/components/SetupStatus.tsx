@@ -1,7 +1,6 @@
 import { Check, LoaderCircle, Lock } from './Icons'
 import type { SetupState } from '../../../shared/types'
 import { language, t } from '../../../shared/i18n'
-import { osWords } from '../keys'
 
 /** One thing being set up in the background: done, or how far along. Add a line here for each new download. */
 export type StatusItem = { id: string; done: boolean; text: string }
@@ -15,7 +14,7 @@ export function setupItems(state: SetupState): StatusItem[] {
     id: 'transcription', done: state.phase === 'ready',
     text: state.phase === 'ready' ? t('Transcription ready')
       : state.phase === 'downloading' ? `${transcriptionPhase(state)} · ${transcriptionPercent(state)}`
-        : osWords({ mac: t('Everything stays on your Mac.'), other: t('Everything stays on your computer.') }),
+        : t('Everything stays on your Mac.'),
   }]
 }
 

@@ -63,16 +63,13 @@ function PhoneSection() {
 
   const pairing = status?.pairing
   const paired = status?.paired
-  // the phone can't find this computer: say what to allow, in this computer's words
   const network = status?.error !== 'network' ? null
     : <div role="alert" data-testid="phone-network" className="phone-network">
       <TriangleAlert size={18} aria-hidden="true" />
       <div className="phone-network-copy">
-        {globalThis.window?.yogurt?.platform === 'darwin' ? <>
-          <p className="phone-network-title">{t('Sufflor needs Local Network access')}</p>
-          <p className="phone-network-body">{t('Allow Sufflor in Local Network settings. If it isn’t listed, restart Sufflor.')}</p>
-          <button type="button" data-settings-item data-testid="phone-network-settings" className="workspace-button" onClick={() => void window.yogurt.companion.openNetworkSettings().catch(() => {})}>{t('Open Privacy & Security settings')}</button>
-        </> : <p>{t("Your iPhone can't see this computer. Allow Sufflor through your firewall on private networks.")}</p>}
+        <p className="phone-network-title">{t('Sufflor needs Local Network access')}</p>
+        <p className="phone-network-body">{t('Allow Sufflor in Local Network settings. If it isn’t listed, restart Sufflor.')}</p>
+        <button type="button" data-settings-item data-testid="phone-network-settings" className="workspace-button" onClick={() => void window.yogurt.companion.openNetworkSettings().catch(() => {})}>{t('Open Privacy & Security settings')}</button>
       </div>
     </div>
   const notice = status?.error === 'keychain' ? t("Sufflor couldn't reach this computer's secure storage, so it can't pair right now.")

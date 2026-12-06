@@ -60,11 +60,11 @@ export function trayTitle(active: { elapsedMs: number; paused: boolean } | null,
 }
 
 /** Keep native and hidden-test menus identical; only the native icon is optional. */
-export function trayItems(active: { id?: string; title: string; paused?: boolean; fallingBehind?: boolean } | null, next?: CalEvent, recent: Recent[] = [], now = Date.now(), os = 'darwin', clock = formatTrayTime): TrayItem[] {
+export function trayItems(active: { id?: string; title: string; paused?: boolean; fallingBehind?: boolean } | null, next?: CalEvent, recent: Recent[] = [], now = Date.now(), clock = formatTrayTime): TrayItem[] {
   const sep: TrayItem = { id: 'sep', label: '', enabled: true }
   const open: TrayItem = { id: 'open', label: t('Open Sufflor'), enabled: true }
   const ask: TrayItem = { id: 'ask', label: t('Ask Sufflor'), enabled: true }
-  const settings: TrayItem = { id: 'settings', label: t('Settings…'), accelerator: os === 'darwin' ? 'Command+,' : 'Ctrl+,', enabled: true }
+  const settings: TrayItem = { id: 'settings', label: t('Settings…'), accelerator: 'Command+,', enabled: true }
   const quit: TrayItem = { id: 'quit', label: t('Quit Sufflor'), enabled: true }
   const history: TrayItem = { id: 'recent', label: t('Recent'), enabled: recent.length > 0, submenu: [...recent].sort((a, b) => b.startedAt - a.startedAt).slice(0, 5)
     .map(m => ({ id: `note:${m.id}`, label: `${m.title || t('Untitled meeting')} · ${dayLabel(m.startedAt)}`, enabled: true })) }
@@ -90,15 +90,10 @@ export function trayItems(active: { id?: string; title: string; paused?: boolean
   ]
 }
 
-/** macOS shows the timer beside its template icon. Other platforms mark the running timer in the tooltip. */
-export function trayLook(os: string, active: { paused: boolean } | null, elapsedMs: number, next?: CalEvent, now = Date.now(), clock = formatTrayTime): { icon: 'tray' | 'tray-titled' | 'tray-color' | 'tray-recording'; template: boolean; title: string | null; tooltip: string } {
+/** The title sits beside the menu bar's template icon. */
+export function trayLook(active: { paused: boolean } | null, elapsedMs: number, next?: CalEvent, now = Date.now(), clock = formatTrayTime): { icon: 'tray' | 'tray-titled'; title: string; tooltip: string } {
   const tooltip = active?.paused ? t('Recording paused') : active ? t('Sufflor is recording') : 'Sufflor'
   const title = trayTitle(active ? { elapsedMs, paused: active.paused } : null, next, now, clock)
   // The titled template adds 1 pt between the mark and the native title.
-  if (os === 'darwin') return { icon: title ? 'tray-titled' : 'tray', template: true, title, tooltip }
-  const recording = active && !active.paused
-  return { icon: recording ? 'tray-recording' : 'tray-color', template: false, title: null, tooltip: recording ? `● ${title}` : title || tooltip }
+  return { icon: title ? 'tray-titled' : 'tray', title, tooltip }
 }
-
-/** dbus-send's answer to NameHasOwner org.kde.StatusNotifierWatcher: is there a tray to show an icon in? */
-export const hasTrayHost = (stdout: string): boolean => /\bboolean true\b/.test(stdout)

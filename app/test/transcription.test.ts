@@ -1,4 +1,3 @@
-import { asrFor, type Installed } from '../src/main/setup'
 import { activeMeeting, initMeetings, onMeetingStart, onMeetingStop, onMeetingStopSaved, startMeeting, stopMeeting } from '../src/main/meeting'
 import { createSavedTranscriptions } from '../src/main/savedTranscription'
 import { AUDIO_SPEAKER } from '../src/shared/audioUpload'
@@ -11,6 +10,7 @@ import type { Spoken } from '../src/shared/spoken'
 import type { TranscriptPartial } from '../src/shared/types'
 import { openStore, type Meeting, type Store } from '../src/main/store'
 import type { Line } from '../src/main/asr/transcribe'
+import type { WhisperServer } from '../src/main/asr/server'
 import { aec3 } from '../src/main/asr/aec3'
 import type { Chunk } from '../src/main/asr/chunker'
 
@@ -329,11 +329,11 @@ describe('whisper-server between meetings', () => {
     const make = () => {
       const rec = { urls: 0, stops: 0 }
       made.push(rec)
-      return { url: async () => { rec.urls++; return 'http://127.0.0.1:1' }, resetBudget: () => {}, gpuAgain: () => false, timeoutMs: () => 30_000, timed: () => {}, tooSlow: false, cpuRtf: null, wedged: async () => 'http://127.0.0.1:1', alive: async () => true, kill: () => {}, stop: async () => { rec.stops++ } } as unknown as import('../src/main/asr/server').WhisperServer
+      return { url: async () => { rec.urls++; return 'http://127.0.0.1:1' }, resetBudget: () => {}, wedged: async () => 'http://127.0.0.1:1', alive: async () => true, kill: () => {}, stop: async () => { rec.stops++ }, running: true, launches: 1 } satisfies WhisperServer
     }
     return { made, make }
   }
-  function hooks(server: () => import('../src/main/asr/server').WhisperServer, idleMs: number) {
+  function hooks(server: () => WhisperServer, idleMs: number) {
     const starts: Array<(m: Meeting) => void> = [], stops: Array<(m: Meeting) => void> = []
     disposers.push(hookTranscription({
       store, modelPath: () => '/model.bin', send: () => {}, warn: () => {}, server, serverIdleMs: idleMs,
@@ -398,56 +398,25 @@ describe('whisper-server between meetings', () => {
   })
 })
 
-// #156: on a processor too slow for the model, live transcription gave up mid-meeting, and the audio it missed was never read
-describe('when whisper cannot keep up', () => {
-  /** a whisper-server stand-in that answers every request with one line */
-  async function inference() {
-    const { createServer } = await import('node:http')
-    const srv = createServer((q, r) => { q.resume(); q.on('end', () => r.end(JSON.stringify({ detected_language: 'english', detected_language_probability: 0.99, segments: [{ start: 0, end: 0.5, text: ' Fine words here today' }] }))) })
-    await new Promise<void>((res) => srv.listen(0, '127.0.0.1', () => res()))
-    disposers.push(() => srv.close())
-    return `http://127.0.0.1:${(srv.address() as { port: number }).port}`
-  }
-  /** stand-in servers on the processor that judge themselves too slow once they have read `slowAfter` chunks */
-  function servers(url: string, slowAfter = 1) {
-    const made: Array<{ model: string; timed: number; gpuAgain: string[] }> = []
-    const make = (model: string) => {
-      const rec = { model, timed: 0, gpuAgain: [] as string[] }
-      made.push(rec)
-      return { url: async () => url, resetBudget: () => {}, gpuAgain: (why: string) => { rec.gpuAgain.push(why); return false }, timeoutMs: () => 30_000,
-        timed: () => { rec.timed++ }, get tooSlow() { return rec.timed >= slowAfter }, cpuRtf: 1.8, cpuOnly: true, slow: () => {},
-        wedged: async () => url, alive: async () => true, kill: () => {}, stop: async () => {} } as unknown as import('../src/main/asr/server').WhisperServer
+describe('recording and deferred transcription', () => {
+  function servers(url: string) {
+    const made: string[] = []
+    const make = (model: string): WhisperServer => {
+      made.push(model)
+      return { url: async () => url, resetBudget: () => {}, wedged: async () => url, alive: async () => true, kill: () => {}, stop: async () => {}, running: true, launches: 1 }
     }
     return { made, make }
-  }
-  function hooks(make: (model: string) => import('../src/main/asr/server').WhisperServer, smaller: string[] = [], capture = true, afterMeeting = false, parakeet?: { model: string; lid: string }) {
-    const starts: Array<(m: Meeting) => void> = [], stops: Array<(m: Meeting) => void> = []
-    const warns: string[] = [], queued: string[] = []
-    disposers.push(hookTranscription({
-      store, modelPath: () => '/turbo.bin', smallerModels: () => smaller, send: () => {}, warn: (c) => warns.push(c), server: make, serverIdleMs: 60_000, holdMs: 0,
-      queued: (id) => queued.push(id), onStart: (fn) => { starts.push(fn) }, onStop: (fn) => { stops.push(fn) }, afterMeeting: () => afterMeeting,
-      ...(parakeet ? { parakeet: () => parakeet, spoken: () => 'en' as const } : {}),
-    }))
-    const procs: ReturnType<typeof fakeProc>[] = []
-    if (capture) hookCapture({
-      dirOf: (id) => `/m/${id}`, onStart: (fn) => { starts.push(fn); return () => {} }, onStop: (fn) => { stops.push(fn); return () => {} }, stopMeeting: () => {},
-      start: (_d, o) => { const f = fakeProc(); procs.push(f); return new Capture(f.proc, { startMs: o?.startMs }) }, join: async () => {},
-    })
-    return { warns, queued, procs, begin: (m: Meeting) => starts.forEach((f) => f(m)),
-      end: async (m: Meeting) => { stops.forEach((f) => f(m)); procs.at(-1)?.exit(0); await recordingFinished(m.id); await settleTranscription(5000) } }
   }
   const quietly = () => { const w = vi.spyOn(console, 'warn').mockImplementation(() => {}); return () => w.mockRestore() }
 
   it.each([
-    { name: 'live-capable whisper', installed: { asr: '/model.bin' }, spoken: 'en' },
-    { name: 'automatic after-meeting whisper', installed: { asr: '/model.bin', asrAfterMeeting: true as const }, spoken: 'en' },
-    { name: 'stronger multilingual whisper on the processor', installed: { asr: '/base.bin', asrMulti: '/small.bin', asrMultiCpu: true as const }, spoken: 'multi' },
-    { name: 'Parakeet with after-meeting whisper', installed: { asr: '/model.bin', asrAfterMeeting: true as const }, spoken: 'en', parakeet: { model: '/parakeet.bin', lid: '/base.bin' } },
-  ].flatMap(config => (['after-call', 'manual'] as const).map(timing => ({ ...config, timing }))))('$timing with $name uses the saved queue once without live speech', async ({ installed, spoken, parakeet, timing }) => {
+    { name: 'Whisper', parakeet: undefined },
+    { name: 'Parakeet', parakeet: { model: '/parakeet.bin', lid: '/base.bin' } },
+  ].flatMap(config => (['after-call', 'manual'] as const).map(timing => ({ ...config, timing }))))('$timing with $name uses the saved queue once without live speech', async ({ parakeet, timing }) => {
     let live = false
     initMeetings(store, () => ({ transcriptionTiming: live ? 'live' : timing }))
     const speech = vi.fn(() => 'en-US')
-    const server = servers('http://speech.test', Infinity)
+    const server = servers('http://speech.test')
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       segments: [{ start: 0, end: 0.5, text: 'A decision after lunch.' }],
       tokens: ['▁A', '▁decision', '▁after', '▁lunch.'].map((text, i) => ({ text, start: i * 0.1, end: i * 0.1 + 0.1, logprob: -0.01 })),
@@ -456,10 +425,8 @@ describe('when whisper cannot keep up', () => {
     const start = vi.fn(() => new Capture(proc.proc))
     hookCapture({ dirOf: () => '/synthetic', onStart: fn => disposers.push(onMeetingStart(fn)),
       onStop: fn => disposers.push(onMeetingStop(fn)), stopMeeting, speech, start, join: async () => {} })
-    const selected = asrFor(installed, spoken as Spoken)
     const warn = vi.fn()
-    disposers.push(hookTranscription({ store, modelPath: () => selected.path, cpuOnly: () => selected.cpu,
-      afterMeeting: () => selected.afterMeeting, spoken: () => spoken as Spoken, parakeet: () => parakeet,
+    disposers.push(hookTranscription({ store, modelPath: () => '/model.bin', parakeet: () => parakeet,
       server: server.make, warn, send: () => {} }))
     const summarize = vi.fn()
     const jobs = createSavedTranscriptions({ store, ready: () => true, recording: () => !!activeMeeting(),
@@ -485,7 +452,7 @@ describe('when whisper cannot keep up', () => {
         await jobs.start(m.id)
       }
       await vi.waitFor(() => expect(summarize).toHaveBeenCalledExactlyOnceWith(m.id))
-      expect(server.made.map(s => s.model)).toEqual(parakeet ? [selected.path, parakeet.model, parakeet.lid] : [selected.path])
+      expect(server.made).toEqual(parakeet ? ['/model.bin', parakeet.model, parakeet.lid] : ['/model.bin'])
       expect(warn).not.toHaveBeenCalled()
       expect(store.segments(m.id)).toMatchObject([{ track: 'them', text: 'A decision after lunch.' }])
       expect(store.meeting(m.id)).toMatchObject({ transcriptionState: 'done' })
@@ -499,92 +466,6 @@ describe('when whisper cannot keep up', () => {
       await recordingFinished(m.id)
       fetch.mockRestore()
     }
-  })
-
-  it('too slow on the processor with no smaller model: live transcription pauses, says so, and the saved recording finishes it', async () => {
-    const restore = quietly()
-    const s = servers(await inference())
-    const h = hooks(s.make)
-    const m = meeting()
-    h.begin(m)
-    h.procs[0].say('them', 500)
-    await vi.waitFor(() => expect(h.warns).toEqual(['live-paused']))
-    h.procs[0].say('them', 4000)
-    await tick()
-    await h.end(m)
-    expect(store.segments(m.id).map((x) => x.startMs)).toEqual([500])
-    expect(store.meeting(m.id)?.transcriptionState).toBe('queued')
-    expect(h.queued).toEqual([m.id])
-    restore()
-  })
-
-  // #217: Parakeet on a modest processor read at 1.15 to 1.74 x the audio, and live transcription paused for the rest of
-  // the meeting, while whisper sat on an RTX 5070 that keeps up easily
-  it('Parakeet too slow on the processor, whisper on the graphics card: whisper reads on live, nothing pauses', async () => {
-    const restore = quietly()
-    const { createServer } = await import('node:http')
-    // answers like both servers: whisper's segments and Parakeet's tokens
-    const both = createServer((q, r) => { q.resume(); q.on('end', () => r.end(JSON.stringify({ detected_language: 'english', detected_language_probability: 0.99,
-      segments: [{ start: 0, end: 0.5, text: ' Fine words here today' }],
-      tokens: [{ text: '▁Fine', start: 0, end: 0.1, logprob: -0.05 }, { text: '▁words', start: 0.1, end: 0.2, logprob: -0.05 }, { text: '▁here', start: 0.2, end: 0.3, logprob: -0.05 }, { text: '▁today.', start: 0.3, end: 0.5, logprob: -0.05 }] }))) })
-    await new Promise<void>((res) => both.listen(0, '127.0.0.1', () => res()))
-    disposers.push(() => both.close())
-    const url = `http://127.0.0.1:${(both.address() as { port: number }).port}`
-    const made: Array<{ model: string; timed: number }> = []
-    const make = (model: string) => {
-      const rec = { model, timed: 0 }
-      made.push(rec)
-      const pk = model === '/pk.bin'
-      return { url: async () => url, resetBudget: () => {}, gpuAgain: () => false, timeoutMs: () => 30_000,
-        timed: () => { rec.timed++ }, get tooSlow() { return pk && rec.timed >= 1 }, cpuRtf: pk ? 1.15 : null, cpuOnly: pk, slow: () => {},
-        wedged: async () => url, alive: async () => true, kill: () => {}, stop: async () => {} } as unknown as import('../src/main/asr/server').WhisperServer
-    }
-    const h = hooks(make, [], true, false, { model: '/pk.bin', lid: '/turbo.bin' })
-    const m = meeting()
-    h.begin(m)
-    h.procs[0].say('them', 500)
-    await vi.waitFor(() => expect(made.find((x) => x.model === '/pk.bin')?.timed).toBe(1))
-    h.procs[0].say('them', 4000)
-    await vi.waitFor(() => expect(made.find((x) => x.model === '/turbo.bin')?.timed).toBeGreaterThan(0))
-    await h.end(m)
-    expect(h.warns).not.toContain('live-paused')
-    expect(store.segments(m.id).map((x) => x.startMs)).toEqual([500, 4000])
-    expect(h.queued).toEqual([])
-    restore()
-  })
-
-  it('the speed check found no model that keeps up live: the meeting records, says so, nothing is read live, and the saved recording gives the transcript', async () => {
-    const restore = quietly()
-    const s = servers(await inference(), Infinity)
-    const h = hooks(s.make, [], true, true)
-    const m = meeting()
-    h.begin(m)
-    h.procs[0].say('them', 500)
-    h.procs[0].say('me', 3000)
-    await vi.waitFor(() => expect(h.warns).toEqual(['live-paused']))
-    await h.end(m)
-    expect(store.segments(m.id)).toEqual([])
-    expect(s.made.every((x) => x.timed === 0)).toBe(true)
-    expect(store.meeting(m.id)?.transcriptionState).toBe('queued')
-    expect(h.queued).toEqual([m.id])
-    restore()
-  })
-
-  it('too slow on the processor with a smaller model on disk: that one takes over and live transcription goes on', async () => {
-    const restore = quietly()
-    const s = servers(await inference())
-    const h = hooks(s.make, ['/small.bin'])
-    const m = meeting()
-    h.begin(m)
-    h.procs[0].say('them', 500)
-    await vi.waitFor(() => expect(s.made.map((x) => x.model)).toEqual(['/turbo.bin', '/small.bin']))
-    h.procs[0].say('them', 4000)
-    await vi.waitFor(() => expect(s.made[1].timed).toBe(1))
-    // the smaller one is too slow as well: nothing smaller is left, so it pauses
-    expect(h.warns).toEqual(['live-paused'])
-    await h.end(m)
-    expect(store.segments(m.id).map((x) => x.startMs)).toEqual([500, 4000])
-    restore()
   })
 
   it('a chunk that got no lines: the lines after it on that track go, and the saved recording reads the track again from there', async () => {
@@ -606,22 +487,6 @@ describe('when whisper cannot keep up', () => {
     expect(refreshed).toContain(m.id)
     errors.mockRestore(); restore()
   })
-
-  it('the graphics card gets another chance at each meeting and before a saved recording, never while another meeting uses the server', async () => {
-    const s = servers('http://127.0.0.1:1', Infinity)
-    const h = hooks(s.make, [], false)
-    const a = meeting()
-    h.begin(a)
-    const b = meeting()
-    h.begin(b)
-    expect(s.made[0].gpuAgain).toEqual(['a new meeting'])
-    await h.end(a); await h.end(b)
-    const c = meeting()
-    store.updateMeeting(c.id, { state: 'stopped', transcriptionPending: true })
-    async function* none(): AsyncGenerator<Float32Array> { yield new Float32Array(0) }
-    await transcribeRecorded(c.id, { them: none() })
-    expect(s.made[0].gpuAgain).toEqual(['a new meeting', 'a saved recording'])
-  })
 })
 
 describe('the spoken language picked', () => {
@@ -633,7 +498,7 @@ describe('the spoken language picked', () => {
     disposers.push(hookTranscription({
       store, modelPath: () => '/model.bin', send: () => {}, warn: () => {}, transcriber: async (c) => says(c), sendPartial: (x) => parts.push(x),
       onStart: (fn) => { starts.push(fn) }, onStop: (fn) => { stops.push(fn) }, spoken,
-      speech: { host: { platform: 'darwin', arch: 'arm64', osRelease: '25.4.0' }, binary: '/none', ui: () => 'en-GB', last: () => 'spanish',
+      speech: { host: { arch: 'arm64', osRelease: '25.4.0' }, binary: '/none', ui: () => 'en-GB', last: () => 'spanish',
         locales: async () => ({ available: true, supported: ['en-GB', 'en-US', 'es-ES'], installed: ['en-GB', 'en-US', 'es-ES'] }), install: async () => true },
     }))
     hookCapture({

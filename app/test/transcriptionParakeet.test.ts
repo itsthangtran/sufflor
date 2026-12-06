@@ -17,21 +17,21 @@ afterEach(async () => { disposers.splice(0).forEach((d) => d()); await settleTra
 /** stand-in speech servers, remembered by the model they were started for */
 function fakeServers() {
   const made: Array<{ model: string; pidFile?: string; urls: number; stops: number }> = []
-  const make = (model: string, pidFile?: string) => {
+  const make = (model: string, pidFile?: string): WhisperServer => {
     const rec = { model, pidFile, urls: 0, stops: 0 }
     made.push(rec)
-    return { url: async () => { rec.urls++; return 'http://127.0.0.1:1' }, resetBudget: () => {}, gpuAgain: () => false, timeoutMs: () => 30_000, timed: () => {}, tooSlow: false, cpuRtf: null, cpuOnly: false, wedged: async () => 'http://127.0.0.1:1', alive: async () => true, kill: () => {}, stop: async () => { rec.stops++ } } as unknown as WhisperServer
+    return { url: async () => { rec.urls++; return 'http://127.0.0.1:1' }, resetBudget: () => {}, wedged: async () => 'http://127.0.0.1:1', alive: async () => true, kill: () => {}, stop: async () => { rec.stops++ }, running: true, launches: 1 }
   }
   return { made, make, of: (model: string) => made.filter((m) => m.model === model) }
 }
 
-function hooks(o: { whisper: string; parakeet?: { model: string; lid: string }; spoken?: Spoken; off?: string | null; afterMeeting?: boolean }) {
+function hooks(o: { whisper: string; parakeet?: { model: string; lid: string }; spoken?: Spoken; off?: string | null }) {
   const s = fakeServers()
   const starts: Array<(m: Meeting) => void> = [], stops: Array<(m: Meeting) => void> = []
   const warns: string[] = []
   disposers.push(hookTranscription({
     store, modelPath: () => o.whisper, send: () => {}, warn: (c) => warns.push(c), server: s.make, serverIdleMs: 60_000, pidFile: join('/profile', 'whisper-server.pid'),
-    parakeet: () => o.parakeet, parakeetOff: () => o.off ?? null, spoken: () => o.spoken ?? 'en', afterMeeting: () => !!o.afterMeeting,
+    parakeet: () => o.parakeet, parakeetOff: () => o.off ?? null, spoken: () => o.spoken ?? 'en',
     onStart: (fn) => { starts.push(fn) }, onStop: (fn) => { stops.push(fn) },
   }))
   return { s, warns, begin: (m: Meeting) => starts.forEach((f) => f(m)), end: async (m: Meeting) => { stops.forEach((f) => f(m)); await settleTranscription(2000) } }
@@ -77,14 +77,6 @@ describe('a meeting with Parakeet', () => {
     expect(h.s.of('/m/ggml-base-q5_1.bin')[0].urls).toBe(1)
     await h.end(m)
   })
-  it('a computer whose whisper only transcribes after the meeting is live with Parakeet', async () => {
-    const h = hooks({ whisper: '/m/ggml-small-q5_1.bin', parakeet: { model: '/m/pk.bin', lid: '/m/ggml-base-q5_1.bin' }, afterMeeting: true })
-    const m = meeting()
-    h.begin(m)
-    await new Promise((r) => setTimeout(r, 450))
-    expect(h.warns).not.toContain('live-paused')
-    await h.end(m)
-  })
   it('every speech server goes when they are let go, and the next meeting starts new ones', async () => {
     const h = hooks({ whisper: '/m/turbo.bin', parakeet: { model: '/m/pk.bin', lid: '/m/base.bin' }, spoken: 'multi' })
     const a = meeting()
@@ -122,13 +114,6 @@ describe('a meeting without Parakeet', () => {
       await h.end(m)
     } finally { log.restore() }
   })
-  it('a computer that transcribes after the meeting still does', async () => {
-    const h = hooks({ whisper: '/m/ggml-small-q5_1.bin', afterMeeting: true })
-    const m = meeting()
-    h.begin(m)
-    await vi.waitFor(() => expect(h.warns).toContain('live-paused'))
-    await h.end(m)
-  })
 })
 
 describe('parakeet-server will not start', () => {
@@ -149,11 +134,11 @@ describe('parakeet-server will not start', () => {
   it('the saved-recording pass (and Transcribe again) falls back to whisper, finishes whole, and the next meeting starts on whisper', async () => {
     const url = await whisper()
     const made: Array<{ model: string; urls: number }> = []
-    const make = (model: string) => {
+    const make = (model: string): WhisperServer => {
       const rec = { model, urls: 0 }
       made.push(rec)
       const dead = model.includes('parakeet')
-      return { url: async () => { rec.urls++; if (dead) throw new Error('parakeet-server could not start: spawn ENOENT'); return url }, resetBudget: () => {}, gpuAgain: () => false, timeoutMs: () => 30_000, timed: () => {}, tooSlow: false, cpuRtf: null, cpuOnly: false, wedged: async () => { if (dead) throw new Error('parakeet-server stopped and will not be started again this meeting'); return url }, alive: async () => !dead, kill: () => {}, stop: async () => {} } as unknown as WhisperServer
+      return { url: async () => { rec.urls++; if (dead) throw new Error('parakeet-server could not start: spawn ENOENT'); return url }, resetBudget: () => {}, wedged: async () => { if (dead) throw new Error('parakeet-server stopped and will not be started again this meeting'); return url }, alive: async () => !dead, kill: () => {}, stop: async () => {}, running: !dead, launches: 1 }
     }
     const wanted: number[] = [], warns: string[] = []
     const info = vi.spyOn(console, 'info').mockImplementation(() => {}), warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), err = vi.spyOn(console, 'error').mockImplementation(() => {})

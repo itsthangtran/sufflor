@@ -1,5 +1,5 @@
 import { CONTEXT, MIN_CONTEXT, type EngineMessage } from '../../shared/engine-protocol'
-import { GraphicsFullError, GraphicsGaveUpError, type Engine } from '../engine'
+import type { Engine } from '../engine'
 import type { Llm } from './enhance'
 import { readInSteps } from './readAhead'
 
@@ -15,9 +15,6 @@ export function heldMatch(held: string, prompt: string): string {
   const line = prompt.slice(0, same).split('\n').length
   return `differs from what was read ahead at char ${same.toLocaleString('en-US')} of ${held.length.toLocaleString('en-US')} (line ${line}): read again from there`
 }
-
-/** steps down when the card runs out of memory: 43 layers, 21, 10, 5, then the processor */
-const FULL_TRIES = 5
 
 /** an earlier prompt and answer, as the conversation they were */
 const before = (pairs: string[] = []): EngineMessage[] => pairs.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content }))
@@ -54,22 +51,10 @@ export function createNotesModel(o: { engine: Engine; modelPath: () => string | 
     }).finally(() => { loading = undefined })
     return loading
   }
-  /**
-   * Windows and Linux: the graphics card gave up (stuck or crashed while starting); the engine now runs without it, once
-   * more. Out of memory on it, once for each step down to the processor (half the layers each time, #165).
-   */
-  const again = <T>(run: () => Promise<T>, ok = () => true, full = 0): Promise<T> => run().catch((e) => {
-    if (!(e instanceof GraphicsGaveUpError) || !ok()) throw e
-    loaded = undefined; loading = undefined; held = ''
-    if (e instanceof GraphicsFullError && full < FULL_TRIES) return again(run, ok, full + 1)
-    return run()
-  })
-  const load = (signal?: AbortSignal) => again(() => ensure(signal), () => !signal?.aborted)
-
   return {
     /** the model, loaded; a stopped job's signal stops what it is writing */
     async llm(signal?: AbortSignal): Promise<Llm> {
-      const m = await load(signal)
+      const m = await ensure(signal)
       return {
         contextSize: m.contextSize,
         ...(o.engine.agent ? { agent: (request, onToken, stop) => { held = ''; return o.engine.agent!(request, onToken, stop ?? signal) } } : {}),
@@ -80,11 +65,7 @@ export function createNotesModel(o: { engine: Engine; modelPath: () => string | 
           if (prompt.length > 20_000) console.info('NOTES', `prompt ${heldMatch(held, prompt)}`)
           // not known while it runs; the worker skips what it already holds, so knowing less only costs a check
           held = ''
-          let wrote = false
-          const ask = () => o.engine.chat({ messages, ...(opts?.maxTokens ? { maxTokens: opts.maxTokens } : {}), ...(opts?.temperature !== undefined ? { temperature: opts.temperature } : {}) }, (t) => { wrote = true; onToken(t) }, signal)
-          // no word came on the graphics card: loaded again without it, and asked again (nothing was shown yet)
-          let first = true
-          return again(async () => { if (!first) await ensure(signal); first = false; return ask() }, () => !wrote && !signal?.aborted)
+          return o.engine.chat({ messages, ...(opts?.maxTokens ? { maxTokens: opts.maxTokens } : {}), ...(opts?.temperature !== undefined ? { temperature: opts.temperature } : {}) }, onToken, signal)
             .then((r) => { if (!signal?.aborted) held = messages[0].content; return r })
         },
         readAhead: async (text, stop) => {

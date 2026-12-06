@@ -16,7 +16,7 @@ describe('pick', () => {
   })
   it('a model that fits but would be painfully slow is unavailable for speed', () => {
     const dense = { ...models[4], id: 'dense-32b', builds: [{ ...models[4].builds[0], sizeGB: 12, paramsB: 32, activeParamsB: 32 }] }
-    const r = pick(machines.cpu32, [...models, dense])
+    const r = pick({ ...machines.m1_16, totalRamGB: 32 }, [...models, dense])
     expect(r.unavailable.find((u) => u.model.id === 'dense-32b')?.reason).toBe('slow')
   })
   it('M1 Max 32GB → Gemma 4 26B, not lite', () => {
@@ -39,67 +39,6 @@ describe('pick', () => {
   it('M4 Max 128GB → biggest model', () => {
     expect(id(pick(machines.m4max128, models).recommended)).toBe('gpt-oss-120b')
   })
-  it('RTX 3060 12GB, 16GB RAM → Gemma 4 26B split between card and memory, full context', () => {
-    const r = pick(machines.linux3060, models)
-    expect(id(r.recommended)).toBe('gemma-4-26b-a4b')
-    expect(r.recommended!.contextSize).toBe(16384)
-    expect(r.recommended!.device).toBe('split')
-    expect(r.recommended!.estTokPerSec).toBeGreaterThan(15)
-  })
-  it('8GB laptop, no GPU → the last-resort tiny model, lite mode', () => {
-    const r = pick(machines.winLaptop8, models)
-    expect(id(r.recommended)).toBe('qwen3-1.7b')
-    expect(r.liteMode).toBe(true)
-  })
-  it('CPU-only 32GB → gpt-oss 20B: the fastest on a processor alone (the 26B does not fit, E4B is too slow there)', () => {
-    const r = pick(machines.cpu32, models)
-    expect(id(r.recommended)).toBe('gpt-oss-20b')
-    expect(r.recommended!.device).toBe('cpu')
-  })
-  describe('the 26B needs a graphics card that holds most of it (#32: 14 GB downloaded for nothing)', () => {
-    const offered = (r: ReturnType<typeof pick>) => [...r.all, ...(r.smarter ? [r.smarter] : [])].map((c) => c.model.id)
-    it('no usable card, 31 GiB of memory: never the 26B, not even as a smarter choice', () => {
-      const r = pick(machines.cpu33, models)
-      expect(offered(r)).not.toContain('gemma-4-26b-a4b')
-      expect(id(r.recommended)).toBe('gpt-oss-20b')
-      expect(r.unavailable.find((u) => u.model.id === 'gemma-4-26b-a4b')?.reason).toBe('memory')
-    })
-    it('a 4 GB card (GTX 1650) on Linux or Windows: never the 26B', () => {
-      for (const hw of [machines.gtx1650_33, machines.win1650_33]) expect(offered(pick(hw, models))).not.toContain('gemma-4-26b-a4b')
-    })
-    it('graphics built into the processor (Radeon 680M) share the memory: never the 26B there either', () => {
-      expect(offered(pick(machines.ryzen680m, models))).not.toContain('gemma-4-26b-a4b')
-    })
-    it('a card that holds most of it still gets it (RTX 3060 12 GB), and Macs are unchanged', () => {
-      expect(id(pick(machines.linux3060, models).recommended)).toBe('gemma-4-26b-a4b')
-      expect(id(pick(machines.rtx3060_32, models).recommended)).toBe('gemma-4-26b-a4b')
-      expect(id(pick(machines.m1max32, models).recommended)).toBe('gemma-4-26b-a4b')
-    })
-  })
-  describe('graphics cards: the engine puts what fits on the card and the rest in memory', () => {
-    it('RTX 4060 8GB, 16GB RAM → Gemma 4 E4B with full context, split', () => {
-      const r = pick(machines.rtx4060_16, models)
-      expect(id(r.recommended)).toBe('gemma-4-e4b')
-      expect(r.recommended!.contextSize).toBe(16384)
-      expect(r.liteMode).toBe(false)
-    })
-    it('RTX 3060 12GB, 32GB RAM → the best model, split', () => {
-      const r = pick(machines.rtx3060_32, models)
-      expect(id(r.recommended)).toBe('gemma-4-26b-a4b')
-      expect(r.recommended!.device).toBe('split')
-      expect(r.recommended!.estTokPerSec).toBeGreaterThanOrEqual(15)
-    })
-    it('RTX 4090 24GB → best model mostly on the card, much faster than on the processor', () => {
-      const r = pick(machines.rtx4090_64, models)
-      expect(id(r.recommended)).toBe('gemma-4-26b-a4b')
-      expect(r.recommended!.estTokPerSec).toBeGreaterThan(60)
-    })
-    it('RTX 5090 32GB → best model fully on the card', () => {
-      const r = pick(machines.rtx5090_64, models)
-      expect(id(r.recommended)).toBe('gemma-4-26b-a4b')
-      expect(r.recommended!.device).toBe('gpu')
-    })
-  })
   it('base M1 16GB → Gemma 4 E4B, not lite', () => {
     const r = pick(machines.m1_16, models)
     expect(id(r.recommended)).toBe('gemma-4-e4b')
@@ -111,16 +50,8 @@ describe('pick', () => {
     expect(r.liteMode).toBe(false)
     expect(r.all.map((c) => c.model.id)).toContain('gemma-4-e2b')
   })
-  it('a Ryzen 7 7735U with a Radeon 680M and 32 GB always gets a notes model, whether the graphics are usable or not', () => {
-    for (const hw of [machines.ryzen680m, machines.ryzen7735u]) {
-      const r = pick(hw, models)
-      expect(r.recommended).not.toBeNull()
-      expect(r.starter).not.toBeNull()
-      expect(r.recommended!.build.sizeGB).toBeLessThan(13)
-    }
-  })
   it('nothing fits → recommended null, no crash', () => {
-    const r = pick(machines.tiny4, models)
+    const r = pick({ ...machines.mac8, totalRamGB: 4 }, models)
     expect(r.recommended).toBeNull()
     expect(r.all).toEqual([])
   })
@@ -152,7 +83,7 @@ describe('models only for some computers', () => {
   it('Qwen3 1.7B only where nothing better fits', () => {
     expect(ids(pick(machines.m3air16, models))).not.toContain('qwen3-1.7b')
     expect(ids(pick(machines.m1max32, models))).not.toContain('qwen3-1.7b')
-    expect(pick(machines.winLaptop8, models).recommended?.model.id).toBe('qwen3-1.7b')
+    expect(id(pick({ ...machines.mac8, totalRamGB: 6 }, models).recommended)).toBe('qwen3-1.7b')
   })
   it('E4B Compact is hidden wherever the full E4B runs well', () => {
     for (const hw of [machines.m1_16, machines.m3air16, machines.m1max32]) {

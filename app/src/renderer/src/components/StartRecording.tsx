@@ -32,7 +32,6 @@ export function StartRecording({ folderId, onUploaded, onGone, emptyActions, tes
     } catch { if (mine === seq.current) setEvents([]) }
   }, [])
   useEffect(() => {
-    if (!window.yogurt.capabilities.calendar) return
     setEvents([])
     void load()
     const refresh = () => { setNow(Date.now()); void load() }

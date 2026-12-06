@@ -60,8 +60,8 @@ test('fork context files pass the plan docs check', () => {
 })
 
 test('help page drops release and signing claims', () => {
-  const md = "Download Yogurt from [GitHub Releases](https://github.com/FrigadeHQ/yogurt/releases/latest). Every computer needs at least 8 GB of memory.\n- **Windows:** Run the `.exe` installer. It's signed by Frigade Inc."
+  const md = "Download Yogurt from [GitHub Releases](https://github.com/FrigadeHQ/yogurt/releases/latest). Every computer needs at least 8 GB of memory.\n- **Mac:** Open the disk image. It's signed by Frigade Inc."
   const out = rebrandFile('docs/README.md', md)
-  assert.equal(out, "There are no Sufflor releases yet: build it with [Build and run locally](building.md), and the steps below apply to the app you build. Every computer needs at least 8 GB of memory.\n- **Windows:** Run the `.exe` installer.")
+  assert.equal(out, "There are no Sufflor releases yet: build it with [Build and run locally](building.md), and the steps below apply to the app you build. Every computer needs at least 8 GB of memory.\n- **Mac:** Open the disk image.")
   assert.equal(rebrandFile('docs/README.md', out), out)
 })

@@ -4,7 +4,7 @@
     "2025-03-26",
     "2024-11-05"
   ],
-  "instructions": "Sufflor holds the person's meeting notes, transcripts and recordings on this computer. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio. With changes allowed in Sufflor's Settings, it can also file and edit meetings, take notes of a call, and bring in meetings from other notes apps (create_meeting).",
+  "instructions": "Sufflor holds the person's meeting notes, transcripts and recordings on this Mac. Use list_meetings or search to find a meeting, then get_meeting, get_transcript or get_audio. With changes allowed in Sufflor's Settings, it can also file and edit meetings, take notes of a call, and bring in meetings from other notes apps (create_meeting).",
   "tools": [
     {
       "name": "list_folders",
@@ -272,7 +272,7 @@
     },
     {
       "name": "get_audio",
-      "description": "A meeting's recording as files on this computer: one per side (track me: the person's microphone; them: the other side of the call), Ogg Opus in .ogg (AAC in .m4a for a meeting recorded on a Mac). Gives paths, which apps on this computer can open.",
+      "description": "A meeting's recording as files on this Mac: one per side (track me: the person's microphone; them: the other side of the call), AAC in .m4a or a format retained from an older recording. Gives paths, which apps on this Mac can open.",
       "inputSchema": {
         "type": "object",
         "properties": {

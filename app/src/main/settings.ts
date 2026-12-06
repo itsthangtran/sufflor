@@ -8,7 +8,7 @@ import type { TranscriptionTiming, SummaryTiming } from '../shared/types'
 export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what the person is called in their meetings; their Mac's full name when left out */ myName?: string
   /** the first-run questions were shown (answered or put off): never asked again */
   welcomed?: boolean
-  /** Windows and Linux: private calendar addresses (iCal), sealed with the system's keychain where it has one (calendarLink) */
+  /** Private calendar addresses (iCal), sealed with the system's keychain (calendarLink). */
   calendarLinks?: Array<{ id: string; name: string; host: string; url: string }>
   granolaPromptHidden?: boolean
   /** Ciphertext from Electron safeStorage. Never returned to the renderer. */
@@ -26,17 +26,13 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   asrWhisperWanted?: boolean
   /** meetings the small whisper read while the bigger one was still downloading: read again from their recordings once it is in (asr/reread.ts) */
   asrReread?: string[]
-  /** Windows and Linux: the notes engine found the graphics card with Vulkan, not its default (CUDA) build (#32) */
-  notesGpuBackend?: 'vulkan'
-  /** Windows and Linux: the most layers this notes model may put on the graphics card, after it ran out of memory with more (#165); 0: the processor */
-  notesGpuLayers?: { model: string; layers: number }
   /** home's Finish setup was put away while these were missing; it comes back only when something else is */
   setupDismissed?: import('./permissions').PermissionKind[]
   /** opens when the Mac starts; off unless the person said yes */
   openAtLogin?: boolean
   /** the native menu bar icon; on unless turned off */
   showInMenuBar?: boolean
-  /** Show a meeting title beside the icon or in its tooltip. Defaults on. */
+  /** Show a meeting title beside the icon. Defaults on. */
   showNextMeeting?: boolean
   /** the floating recording control; on by default */
   showRecordingPill?: boolean
@@ -118,11 +114,11 @@ export const autoUpdateOn = (s: Settings): boolean => s.autoUpdate !== false
 
 /** The Dock icon and the menu bar icon, as the person sees them: at least one stays visible, so the app always has an entry point. */
 export type Visibility = { showInMenuBar: boolean; showInDock: boolean; showRecordingPill: boolean }
-/** Restore the Dock if both entry points are hidden. Only the Mac menu bar can replace the recording pill. */
-export function visibilityOf(s: Settings, os: string = process.platform): Visibility {
+/** Restore the Dock if both entry points are hidden. Only the menu bar can replace the recording pill. */
+export function visibilityOf(s: Settings): Visibility {
   const showInMenuBar = s.showInMenuBar !== false
   return { showInMenuBar, showInDock: !showInMenuBar || s.showInDock !== false,
-    showRecordingPill: os !== 'darwin' || !showInMenuBar || s.showRecordingPill !== false }
+    showRecordingPill: !showInMenuBar || s.showRecordingPill !== false }
 }
 
 export function loadSettings(path: string): Settings {

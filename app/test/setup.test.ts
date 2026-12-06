@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { speedKey, type Catalog, type Hardware } from '@yogurt/picker'
+import type { Catalog, Hardware } from '@yogurt/picker'
 import bundled from '../../catalog/catalog.json'
-import { asrFor, SetupController, type SetupDeps, type SpeedDeps, type SpeedResult } from '../src/main/setup'
+import { SetupController, type SetupDeps } from '../src/main/setup'
 import { fakeDownloadDeps } from '../src/main/fake'
 import { DiskSpaceError, type DownloadDeps } from '../src/main/downloader'
 import type { SetupState } from '../src/shared/types'
@@ -15,8 +15,8 @@ import { FakeEngine } from '../src/main/notes/fake'
 import { createQueue } from '../src/main/notes/queue'
 
 const catalog = bundled as unknown as Catalog
-const m1max: Hardware = { os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1 Max', totalRamGB: 32, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1 Max', vramGB: 24 } }
-const mac8: Hardware = { os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1', totalRamGB: 8.6, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1', vramGB: 6 } }
+const m1max: Hardware = { os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1 Max', totalRamGB: 32, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1 Max', vramGB: 0 } }
+const mac8: Hardware = { os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1', totalRamGB: 8.6, freeDiskGB: 500, gpu: { kind: 'unified', name: 'Apple M1', vramGB: 0 } }
 
 const name = (url: string) => decodeURIComponent(new URL(url).pathname.split('/').pop()!)
 
@@ -324,16 +324,6 @@ describe('SetupController', () => {
     expect(rec.asked).toEqual([])
   })
 
-  it('a Windows or Linux computer too small says everything runs on it, with no cloud to fall back on', async () => {
-    for (const os of ['win32', 'linux'] as const) {
-      const pc: Hardware = { os, arch: 'x64', cpuModel: 'Intel Core i3', totalRamGB: 4, freeDiskGB: 500, gpu: { kind: 'none', name: '', vramGB: 0 } }
-      const { c, rec } = setup({ getHardware: async () => pc })
-      await c.start(); await c.idle()
-      expect(c.state).toMatchObject({ phase: 'error', message: "Sufflor runs entirely on your computer, and this one isn't strong enough. It needs at least 8 GB of memory." })
-      expect(rec.asked).toEqual([])
-    }
-  })
-
   it('falls back to small when turbo fails its checksum', async () => {
     const inner = fakeDownloadDeps({ stepMs: 0 })
     const hashFile = async (p: string) => (p.includes('large-v3-turbo') ? 'WRONG' : 'FAKE')
@@ -405,67 +395,26 @@ describe('SetupController', () => {
   })
 })
 
-describe('the speed check (Windows and Linux): speech models timed on this computer', () => {
-  const cpuPc: Hardware = { os: 'win32', arch: 'x64', cpuModel: 'Intel Core i5-1135G7', totalRamGB: 16, freeDiskGB: 500, gpu: { kind: 'none', name: '', vramGB: 0 }, cores: 8 }
-  const gpuPc: Hardware = { os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 5 5600X', totalRamGB: 16, freeDiskGB: 500, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 3060', vramGB: 12 }, cores: 12 }
-  const url = (id: string) => catalog.asr.find((a) => a.id === id)!.url
-  /** fake timings per model file, and a store kept in memory */
-  function speed(rtf: Record<string, number | null>, saved?: SpeedResult, onCpu: Record<string, number | null> = {}) {
-    const timed: string[] = []
-    let stored = saved
-    const idOf = (path: string) => catalog.asr.find((a) => path.includes(a.url.split('/').pop()!))!.id
-    const deps: SpeedDeps = {
-      measure: async (path, o) => {
-        const id = idOf(path)
-        timed.push(o?.cpu ? `${id}@cpu` : id)
-        return { rtf: (o?.cpu ? onCpu[id] : rtf[id]) ?? null }
-      },
-      load: () => stored, save: (r) => { stored = r },
-    }
-    return { deps, timed, stored: () => stored }
-  }
-
-  it('the first notes model shows progress on Windows, then clears it when installed', async () => {
-    const s = speed({ 'whisper-small-q5_1': 0.3 })
-    const { c, states } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    const shown = states.filter((x) => x.phase === 'ready' && x.notesFraction !== undefined).map((x) => x.notesFraction)
-    expect(shown).toEqual([0, 0.25, 0.5, 0.75, 1])
-    expect(c.state.notesFraction).toBeUndefined()
-    expect(c.installed()?.llm).toBeTruthy()
-  })
-
-  it('Linux with no usable graphics card (31 GiB, #32): the 14 GB 26B is never downloaded', async () => {
-    for (const gpu of [{ kind: 'none' as const, name: '', vramGB: 0 }, { kind: 'discrete' as const, name: 'NVIDIA GeForce GTX 1650', vramGB: 4 }]) {
-      const s = speed({ 'whisper-large-v3-turbo-q5_0': 0.3, 'whisper-small-q5_1': 0.3 })
-      const { c, rec } = setup({ getHardware: async () => ({ ...gpuPc, cpuModel: 'AMD Ryzen 7 5800XT', totalRamGB: 33.3, gpu }), speed: s.deps })
-      await c.start(); await c.idle()
-      expect(c.state).toMatchObject({ phase: 'ready' })
-      expect(rec.asked).not.toContain(bigUrl)
-    }
-  })
-
-  it('a Mac reports the same notes download progress', async () => {
+describe('first notes model progress', () => {
+  it('reports download progress then clears it after the model is installed', async () => {
     const { c, states } = setup()
     await c.start(); await c.idle()
     expect(states.filter(x => x.notesFraction !== undefined).map(x => x.notesFraction)).toEqual([0, 0.25, 0.5, 0.75, 1])
     expect(c.state.notesFraction).toBeUndefined()
   })
 
-  it('every system says the first notes model is still downloading, until it is in', async () => {
-    for (const hw of [m1max, cpuPc, gpuPc]) {
-      const { c, states } = setup({ getHardware: async () => hw })
-      await c.start(); await c.idle()
-      expect(states.some((x) => x.phase === 'ready' && x.notesDownloading && x.notesFraction === 0)).toBe(true)
-      expect(states.some((x) => (x.notesFraction ?? 0) > 0)).toBe(true)
-      expect(c.state.notesFraction).toBeUndefined()
-      expect(c.state.notesDownloading).toBeUndefined()
-    }
+  it('reports that the first notes model is downloading until it is in', async () => {
+    const { c, states } = setup()
+    await c.start(); await c.idle()
+    expect(states.some((x) => x.phase === 'ready' && x.notesDownloading && x.notesFraction === 0)).toBe(true)
+    expect(states.some((x) => (x.notesFraction ?? 0) > 0)).toBe(true)
+    expect(c.state.notesFraction).toBeUndefined()
+    expect(c.state.notesDownloading).toBeUndefined()
   })
 
-  it.each([m1max, cpuPc, gpuPc])('passes the model size and downloader ETA through on $os, and clears both on completion', async hw => {
+  it('passes the model size and downloader ETA through and clears both on completion', async () => {
     const inner = fakeDownloadDeps({ stepMs: 0 }), requested: string[] = []
-    const { c, states } = setup({ getHardware: async () => hw, download: {
+    const { c, states } = setup({ download: {
       ...inner,
       download: (url, dir, file, onProgress, signal) => {
         requested.push(url)
@@ -478,189 +427,6 @@ describe('the speed check (Windows and Linux): speech models timed on this compu
     expect(states.find(s => s.notesFraction === .5)).toMatchObject({ notesTotalBytes: first.sizeGB * 1e9, notesEtaSec: 240 })
     expect(c.state.notesTotalBytes).toBeUndefined()
     expect(c.state.notesEtaSec).toBeUndefined()
-  })
-
-  it('a Mac never runs it, even when it is offered: turbo as always, nothing timed or stored', async () => {
-    const s = speed({ 'whisper-large-v3-turbo-q5_0': 9 })
-    const { c, rec } = setup({ speed: s.deps })
-    await c.start(); await c.idle()
-    expect(c.state.phase).toBe('ready')
-    expect(rec.asked[0]).toBe(turboUrl)
-    expect(s.timed).toEqual([])
-    expect(s.stored()).toBeUndefined()
-  })
-
-  it('on the processor alone: small first (never turbo), kept even when it lags a little, since base is weak outside English (#107); the result is stored', async () => {
-    const s = speed({ 'whisper-small-q5_1': 0.88, 'whisper-base-q5_1': 0.42, 'whisper-tiny-q5_1': 0.19 })
-    const { c, rec } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(c.state.phase).toBe('ready')
-    expect(s.timed).toEqual(['whisper-small-q5_1'])
-    expect(rec.asked).not.toContain(turboUrl)
-    expect(c.installed()?.asr).toContain('ggml-small-q5_1.bin')
-    expect(s.stored()).toMatchObject({ key: speedKey(cpuPc), model: 'whisper-small-q5_1', rtf: { 'whisper-small-q5_1': 0.88 } })
-  })
-  it('small slower than the clip itself: then smaller until one keeps up', async () => {
-    const s = speed({ 'whisper-small-q5_1': 1.3, 'whisper-base-q5_1': 0.42, 'whisper-tiny-q5_1': 0.19 })
-    const { c, rec } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(s.timed).toEqual(['whisper-small-q5_1', 'whisper-base-q5_1'])
-    expect(rec.asked).not.toContain(url('whisper-tiny-q5_1'))
-    expect(c.installed()?.asr).toContain('ggml-base-q5_1.bin')
-  })
-
-  it('with graphics turbo is timed first and kept when it keeps up', async () => {
-    const s = speed({ 'whisper-large-v3-turbo-q5_0': 0.1 })
-    const { c } = setup({ getHardware: async () => gpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(s.timed).toEqual(['whisper-large-v3-turbo-q5_0'])
-    expect(c.installed()?.asr).toContain('large-v3-turbo')
-  })
-
-  // #156: on a processor too slow for turbo, a smaller model already on disk can take over a meeting; none is downloaded for it
-  it('lists the smaller speech models already on disk, best first, and downloads none for that', async () => {
-    const s = speed({ 'whisper-large-v3-turbo-q5_0': 0.1 })
-    const { c, root, rec } = setup({ getHardware: async () => gpuPc, speed: s.deps })
-    mkdirSync(join(root, 'asr'), { recursive: true })
-    for (const id of ['whisper-small-q5_1', 'whisper-tiny-q5_1']) { const f = join(root, 'asr', name(url(id))); writeFileSync(f, 'x'); writeFileSync(f + '.ok', 'FAKE') }
-    // a file that was never checked is not offered
-    writeFileSync(join(root, 'asr', name(url('whisper-base-q5_1'))), 'x')
-    await c.start(); await c.idle()
-    expect(c.installed()?.smallerAsr).toEqual([join(root, 'asr', name(url('whisper-small-q5_1'))), join(root, 'asr', name(url('whisper-tiny-q5_1')))])
-    expect(rec.asked.filter((u) => catalog.asr.some((a) => a.url === u))).toEqual([url('whisper-large-v3-turbo-q5_0')])
-    const none = setup({ getHardware: async () => gpuPc, speed: speed({ 'whisper-large-v3-turbo-q5_0': 0.1 }).deps })
-    await none.c.start(); await none.c.idle()
-    expect(none.c.installed()?.smallerAsr).toBeUndefined()
-  })
-
-  it('a stored result on the same computer is used as it is: nothing is timed again', async () => {
-    const s = speed({}, { key: speedKey(cpuPc), model: 'whisper-tiny-q5_1', rtf: { 'whisper-tiny-q5_1': 0.2 }, at: 1 })
-    const { c, rec } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(s.timed).toEqual([])
-    expect(rec.asked[0]).toBe(url('whisper-tiny-q5_1'))
-    expect(c.installed()?.asr).toContain('ggml-tiny-q5_1.bin')
-  })
-
-  it('new graphics (or none any more) mean timing again', async () => {
-    const s = speed({ 'whisper-small-q5_1': 0.3 }, { key: speedKey(gpuPc), model: 'whisper-large-v3-turbo-q5_0', rtf: {}, at: 1 })
-    const { c } = setup({ getHardware: async () => ({ ...gpuPc, gpu: { kind: 'none', name: '', vramGB: 0 } }), speed: s.deps })
-    await c.start(); await c.idle()
-    expect(s.timed).toEqual(['whisper-small-q5_1'])
-    expect(s.stored()?.model).toBe('whisper-small-q5_1')
-  })
-
-  // a Reddit report: "won't install due to performance requirements". Recording works on any computer; where speech
-  // can't keep up live, the transcript is written from the recording after the meeting
-  it('none keeps up: setup still gets ready, with the best model that read the clip, transcribed after the meeting; kept for next time', async () => {
-    for (const os of ['win32', 'linux'] as const) {
-      const pc = { ...cpuPc, os }
-      const s = speed({ 'whisper-small-q5_1': null, 'whisper-base-q5_1': 0.8, 'whisper-tiny-q5_1': 0.6 })
-      const first = setup({ getHardware: async () => pc, speed: s.deps })
-      await first.c.start(); await first.c.idle()
-      expect(first.c.state.phase).toBe('ready')
-      expect(first.c.installed()?.asr).toContain('ggml-base-q5_1.bin')
-      expect(first.c.installed()?.asrAfterMeeting).toBe(true)
-      expect(first.c.installed()?.llm).toBeTruthy()
-      expect(s.stored()).toMatchObject({ model: 'whisper-base-q5_1', afterMeeting: true, rtf: { 'whisper-small-q5_1': null, 'whisper-base-q5_1': 0.8, 'whisper-tiny-q5_1': 0.6 } })
-      // the ones not kept are deleted again
-      expect(existsSync(join(first.root, 'asr', name(url('whisper-tiny-q5_1'))))).toBe(false)
-
-      const again = setup({ getHardware: async () => pc, speed: s.deps, modelsDir: first.root })
-      await again.c.start(); await again.c.idle()
-      expect(again.c.state.phase).toBe('ready')
-      expect(again.c.installed()?.asrAfterMeeting).toBe(true)
-      expect(s.timed).toHaveLength(3)
-    }
-  })
-
-  it('a computer an earlier version found too slow is timed again, never stopped', async () => {
-    const s = speed({ 'whisper-small-q5_1': 0.3 }, { key: speedKey(cpuPc), model: null, rtf: { 'whisper-small-q5_1': 2 }, at: 1 })
-    const { c } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(c.state.phase).toBe('ready')
-    expect(s.timed).toEqual(['whisper-small-q5_1'])
-    expect(c.installed()?.asrAfterMeeting).toBeUndefined()
-  })
-
-  it('a Ryzen 7 7735U with a Radeon 680M (32 GB, Windows): graphics slower than the processor, so whisper keeps to the processor, live', async () => {
-    const pc: Hardware = { os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 7 7735U with Radeon Graphics', totalRamGB: 33.4, freeDiskGB: 500, gpu: { kind: 'unified', name: 'AMD Radeon(TM) Graphics', vramGB: 2 }, cores: 16 }
-    const s = speed({ 'whisper-large-v3-turbo-q5_0': null, 'whisper-small-q5_1': 1.6 }, undefined, { 'whisper-small-q5_1': 0.45 })
-    const { c, rec } = setup({ getHardware: async () => pc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(c.state.phase).toBe('ready')
-    // turbo is never timed on the processor
-    expect(s.timed).toEqual(['whisper-large-v3-turbo-q5_0', 'whisper-small-q5_1', 'whisper-small-q5_1@cpu'])
-    expect(c.installed()).toMatchObject({ asrCpu: true })
-    expect(c.installed()?.asr).toContain('ggml-small-q5_1.bin')
-    expect(c.installed()?.asrAfterMeeting).toBeUndefined()
-    expect(s.stored()).toMatchObject({ model: 'whisper-small-q5_1', cpu: true })
-    // the 14 GB 26B is never downloaded for graphics that share the memory
-    expect(rec.asked).not.toContain(bigUrl)
-
-    const again = setup({ getHardware: async () => pc, speed: s.deps })
-    await again.c.start(); await again.c.idle()
-    expect(again.c.installed()).toMatchObject({ asrCpu: true })
-    expect(s.timed).toHaveLength(3)
-  })
-
-  // #107 (a Xeon with an AMD WX 3200 whose Vulkan fails the hearing test): base keeps up live but small does not. English
-  // keeps base live; a meeting in another language is read with small from its recording after it ends
-  it('base keeps up live but small reads within twice the clip: small is kept too, for meetings in other languages', async () => {
-    const s = speed({ 'whisper-small-q5_1': 1.6, 'whisper-base-q5_1': 0.3 })
-    const { c, root } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    const small = join(root, 'asr', name(url('whisper-small-q5_1'))), base = join(root, 'asr', name(url('whisper-base-q5_1')))
-    expect(c.installed()).toMatchObject({ asr: base, asrMulti: small })
-    expect(c.installed()?.asrAfterMeeting).toBeUndefined()
-    expect(existsSync(small)).toBe(true)
-    expect(s.stored()).toMatchObject({ model: 'whisper-base-q5_1', multi: { model: 'whisper-small-q5_1' } })
-    expect(asrFor(c.installed()!, 'en')).toEqual({ path: base, cpu: false, afterMeeting: false })
-    expect(asrFor(c.installed()!, 'multi')).toEqual({ path: small, cpu: false, afterMeeting: true })
-
-    const again = setup({ getHardware: async () => cpuPc, speed: s.deps, modelsDir: root })
-    await again.c.start(); await again.c.idle()
-    expect(again.c.installed()).toMatchObject({ asr: base, asrMulti: small })
-    expect(s.timed).toHaveLength(2)
-  })
-  it('the better model for other languages on the processor where the graphics were slower for it', async () => {
-    const s = speed({ 'whisper-large-v3-turbo-q5_0': null, 'whisper-small-q5_1': null, 'whisper-base-q5_1': 0.3 }, undefined, { 'whisper-small-q5_1': 1.5 })
-    const { c } = setup({ getHardware: async () => gpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(c.installed()).toMatchObject({ asrMultiCpu: true })
-    expect(asrFor(c.installed()!, 'multi')).toMatchObject({ cpu: true, afterMeeting: true })
-    expect(asrFor(c.installed()!, 'en')).toMatchObject({ cpu: false, afterMeeting: false })
-  })
-  it('a strong model live: the same model for every language', () => {
-    expect(asrFor({ asr: '/a/small.bin', asrCpu: true }, 'multi')).toEqual({ path: '/a/small.bin', cpu: true, afterMeeting: false })
-    expect(asrFor({ asr: '/a/base.bin', asrAfterMeeting: true }, 'en')).toEqual({ path: '/a/base.bin', cpu: false, afterMeeting: true })
-  })
-
-  it('without graphics the processor is not timed twice', async () => {
-    const s = speed({ 'whisper-small-q5_1': 2, 'whisper-base-q5_1': 0.3 })
-    const { c } = setup({ getHardware: async () => cpuPc, speed: s.deps })
-    await c.start(); await c.idle()
-    expect(s.timed).toEqual(['whisper-small-q5_1', 'whisper-base-q5_1'])
-    expect(c.installed()?.asrCpu).toBeUndefined()
-  })
-
-  it('a model that keeps failing its checksum is skipped for the next one', async () => {
-    const s = speed({ 'whisper-small-q5_1': 0.1, 'whisper-base-q5_1': 0.2 })
-    const inner = fakeDownloadDeps({ stepMs: 0 })
-    const hashFile = async (p: string) => (p.includes('small-q5_1') ? 'WRONG' : 'FAKE')
-    const { c } = setup({ getHardware: async () => cpuPc, speed: s.deps, download: { ...inner, hashFile } })
-    await c.start(); await c.idle()
-    expect(c.state.phase).toBe('ready')
-    expect(s.timed).toEqual(['whisper-base-q5_1'])
-  })
-
-  it('the quick core count still stops a 2-core computer without graphics before anything downloads or is timed', async () => {
-    const s = speed({ 'whisper-small-q5_1': 0.1 })
-    const { c, rec } = setup({ getHardware: async () => ({ ...cpuPc, cores: 2 }), speed: s.deps })
-    await c.start()
-    expect(c.state.phase).toBe('error')
-    expect(rec.asked).toEqual([])
-    expect(s.timed).toEqual([])
   })
 })
 

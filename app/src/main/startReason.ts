@@ -1,19 +1,13 @@
 /** Why this Sufflor is running, so a log says what opened it and an AI app's start can stay out of the way (#147) */
-export type StartReason = 'login' | 'ai-app' | 'update' | 'user'
+export type StartReason = 'login' | 'ai-app' | 'user'
 
 /** what yogurt-mcp passes, next to --hidden, when an AI app starts Sufflor */
 export const AI_APP_ARG = '--started-by=ai-app'
 
-/**
- * argv: Sufflor's own. env: YOGURT_STARTED_BY=ai-app also counts. parent: the program that started it, where the
- * computer says cheaply (Linux), so an older yogurt-mcp that passed only --hidden is still known.
- * --hidden alone is the login item (Windows, Linux); a Mac says so itself (openedAtLogin). --updated is the installer.
- */
-export function startReason(o: { argv: string[]; env: Record<string, string | undefined>; parent?: string; openedAtLogin?: boolean }): StartReason {
+/** Explicit AI starts take precedence over native login and legacy background launches. */
+export function startReason(o: { argv: string[]; env: Record<string, string | undefined>; openedAtLogin?: boolean }): StartReason {
   if (o.argv.includes(AI_APP_ARG) || o.env.YOGURT_STARTED_BY === 'ai-app') return 'ai-app'
-  if (o.argv.includes('--hidden') && /^yogurt-mcp(\.exe)?$/i.test(o.parent ?? '')) return 'ai-app'
   if (o.openedAtLogin || o.argv.includes('--hidden')) return 'login'
-  if (o.argv.includes('--updated')) return 'update'
   return 'user'
 }
 

@@ -38,7 +38,7 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() 
 function deferred() { let resolve!: (value: any) => void; const promise = new Promise<any>(done => { resolve = done }); return { promise, resolve } }
 function setup(day = vi.fn().mockResolvedValue(dayValue), list = vi.fn().mockResolvedValue(listValue)) {
   const changes = new Set<() => void>(), focus = new Set<() => void>()
-  vi.stubGlobal('window', { yogurt: { capabilities: { calendar: true }, calendar: { day, list, onChange: (fn: () => void) => { changes.add(fn); return () => changes.delete(fn) } } }, addEventListener: (_event: string, fn: () => void) => focus.add(fn), removeEventListener: (_event: string, fn: () => void) => focus.delete(fn) })
+  vi.stubGlobal('window', { yogurt: { calendar: { day, list, onChange: (fn: () => void) => { changes.add(fn); return () => changes.delete(fn) } } }, addEventListener: (_event: string, fn: () => void) => focus.add(fn), removeEventListener: (_event: string, fn: () => void) => focus.delete(fn) })
   return { day, list, change: () => [...changes].forEach(fn => fn()), focus: () => [...focus].forEach(fn => fn()) }
 }
 beforeEach(() => vi.resetModules())
@@ -73,7 +73,7 @@ it('shares pending and completed calendar lists across notes and invalidates on 
   api.focus(); next.render(meeting); await flush()
   expect(api.list).toHaveBeenCalledTimes(3)
 })
-it('ignores old note reads and makes no requests for unlinked notes or unsupported computers', async () => {
+it('ignores old note reads and makes no requests for unlinked notes', async () => {
   const old = deferred()
   const api = setup(vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue(dayValue))
   const { useNoteCalendar } = await import('../src/renderer/src/useNoteCalendar')
@@ -87,10 +87,6 @@ it('ignores old note reads and makes no requests for unlinked notes or unsupport
   old.resolve({ status: 'denied', events: [] }); await flush()
   expect(note.render(next).details).toBe(current)
   expect(note.render(meeting).details).toBeUndefined()
-  window.yogurt.capabilities.calendar = false
-  const calls = api.day.mock.calls.length
-  expect(note.render(next).details).toBeUndefined()
-  expect(api.day).toHaveBeenCalledTimes(calls)
 })
 it('keeps call details when the calendar list fails, and retries failures without caching them', async () => {
   const api = setup(vi.fn().mockResolvedValue(dayValue), vi.fn().mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue(listValue))

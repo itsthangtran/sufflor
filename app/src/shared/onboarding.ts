@@ -11,14 +11,10 @@ const open = (a: Access) => a === 'unknown' || a === 'denied'
 /**
  * The first run: the intro (once, even if Sufflor reopens halfway), then one step per permission still open, in order.
  * ask: whether this run may show it at all (fake mode only when a test sets the permissions).
- * kinds: the permissions this computer has (supportedKinds in platform.ts); a Mac has them all.
  */
-export function firstRunPlan(o: { granola?: boolean; ask: boolean; welcomed: boolean; introSeen: boolean; status: PermissionStatus; kinds?: readonly PermissionKind[]
-  /** Windows and Linux: the calendar is a calendar link; its screen asks for one while none is connected */
-  calendarLink?: { linked: boolean } }): OnboardingPlan {
+export function firstRunPlan(o: { granola?: boolean; ask: boolean; welcomed: boolean; introSeen: boolean; status: PermissionStatus }): OnboardingPlan {
   if (!o.ask || o.welcomed) return { intro: false, steps: [] }
-  const steps: OnboardingStep[] = (o.kinds ?? PERMISSION_KINDS).filter((k) => open(o.status[k])).map((kind) => ({ kind, status: o.status[kind] }))
-  if (o.calendarLink && !o.calendarLink.linked) steps.push({ kind: 'calendar', status: 'unknown' })
+  const steps: OnboardingStep[] = PERMISSION_KINDS.filter((k) => open(o.status[k])).map((kind) => ({ kind, status: o.status[kind] }))
   return { intro: !o.introSeen, steps, ...(o.granola && { granola: true }) }
 }
 
@@ -42,16 +38,15 @@ export const viaSystemSettings = (k: PermissionKind, a: Access) => a === 'denied
 export type Missing = { kind: PermissionKind; status: Access; essential: boolean }
 /** Calendar connection lives in the Meetings agenda instead of this checklist. */
 export const FINISH_SETUP_KINDS = PERMISSION_KINDS.filter(k => k !== 'calendar')
-const finishKinds = (kinds: readonly PermissionKind[]) => FINISH_SETUP_KINDS.filter((k) => kinds.includes(k))
 /** what is still off after the first run, the essential ones first */
-export function missing(st: PermissionStatus, kinds: readonly PermissionKind[] = PERMISSION_KINDS): Missing[] {
-  const list = finishKinds(kinds).filter((k) => open(st[k])).map((kind) => ({ kind, status: st[kind], essential: isEssential(kind) }))
+export function missing(st: PermissionStatus): Missing[] {
+  const list = FINISH_SETUP_KINDS.filter((k) => open(st[k])).map((kind) => ({ kind, status: st[kind], essential: isEssential(kind) }))
   return [...list.filter((m) => m.essential), ...list.filter((m) => !m.essential)]
 }
 
 /** Home's "Finish setup": what is missing, unless the person put away exactly this (or more); something new brings it back */
-export function nudge(st: PermissionStatus, dismissed: readonly PermissionKind[], kinds: readonly PermissionKind[] = PERMISSION_KINDS): Missing[] {
-  const list = missing(st, kinds)
+export function nudge(st: PermissionStatus, dismissed: readonly PermissionKind[]): Missing[] {
+  const list = missing(st)
   return list.every((m) => dismissed.includes(m.kind)) ? [] : list
 }
 

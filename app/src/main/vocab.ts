@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Meeting } from './store'
 
 /**
@@ -98,26 +97,12 @@ function distance(a: string, b: string): number {
   return d[a.length][b.length]
 }
 
-/**
- * Where the word list is: the Mac's own; on Windows and Linux the same list (Webster's 2nd, public domain, fetched by
- * scripts/native.mjs into resources/dict) next to the app, then a Linux computer's own
- */
-export function dictionaryFiles(platform: string, resourcesPath: string | undefined): string[] {
-  if (platform === 'darwin') return ['/usr/share/dict/words']
-  return [
-    ...(resourcesPath ? [join(resourcesPath, 'dict', 'words')] : []),
-    join(__dirname, '../../resources/dict/words'),
-    ...(platform === 'linux' ? ['/usr/share/dict/words'] : []),
-  ]
-}
 let dictionary: Set<string> | undefined
 /** the word list; without one every name counts as a word, so lowercase words are never changed */
 function isWord(w: string): boolean {
   if (!dictionary) {
-    dictionary = new Set()
-    for (const f of dictionaryFiles(process.platform, process.resourcesPath)) {
-      try { dictionary = new Set(readFileSync(f, 'utf8').toLowerCase().split(/\r?\n/)); break } catch { /* the next one */ }
-    }
+    try { dictionary = new Set(readFileSync('/usr/share/dict/words', 'utf8').toLowerCase().split(/\r?\n/)) }
+    catch { dictionary = new Set() }
   }
   return !dictionary.size || dictionary.has(w.toLowerCase())
 }

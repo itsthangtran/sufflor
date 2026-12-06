@@ -11,8 +11,8 @@ import { loadSettings, updateSettings, visibilityOf } from '../src/main/settings
 const dirs: string[] = []
 afterEach(() => { dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })); handlers.clear(); vi.restoreAllMocks() })
 
-const hook = (file: string, setDockVisible: (...args: any[]) => any, setTrayVisible: (...args: any[]) => any, os = 'darwin') => {
-  const deps = { setShowNextMeeting: vi.fn(), file, os, permissions: {} as Parameters<typeof hookPreferences>[0]['permissions'], ask: false, setLogin: vi.fn(), loginOn: () => false, macName: () => '', relaunch: () => false, setTrayVisible, setDockVisible }
+const hook = (file: string, setDockVisible: (on: boolean) => void, setTrayVisible: (on: boolean) => void) => {
+  const deps = { setShowNextMeeting: vi.fn(), file, permissions: {} as Parameters<typeof hookPreferences>[0]['permissions'], ask: false, setLogin: vi.fn(), loginOn: () => false, macName: () => '', relaunch: () => false, setTrayVisible, setDockVisible }
   hookPreferences(deps)
   return deps
 }
@@ -88,22 +88,6 @@ it('keeps the existing entry point and saved choice if showing its replacement f
   expect(loadSettings(file)).toEqual({ showInMenuBar: false })
 })
 
-it('keeps platform-specific IPCs separate, so the tray setter cannot bypass the Mac choice', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-platform-')); dirs.push(dir)
-  const file = join(dir, 'settings.json')
-  updateSettings(file, { showInDock: false })
-  const dock = vi.fn(), tray = vi.fn()
-  hook(file, dock, tray)
-  handlers.get('settings:menu-bar')!(null, false)
-  for (const os of ['win32', 'linux']) {
-    hook(file, dock, tray, os)
-    handlers.get('settings:visibility')!(null, 'dock')
-  }
-  expect(loadSettings(file)).toEqual({ showInDock: false })
-  expect(dock).not.toHaveBeenCalled()
-  expect(tray).not.toHaveBeenCalled()
-})
-
 it('reads legacy booleans without a migration and retains the both-off startup heal', () => {
   const dir = mkdtempSync(join(tmpdir(), 'yogurt-dock-legacy-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
@@ -153,15 +137,13 @@ it('restores the pill before removing the recording indicator, and guards Dock o
   expect(get()).toBe(true)
 })
 
-it.each(['win32', 'linux'])('keeps the pill on for imported and hand-edited settings on %s', os => {
-  const dir = mkdtempSync(join(tmpdir(), 'recording-pill-platform-')); dirs.push(dir)
+it('keeps the pill on with a saved Dock-only preference even if the pill was previously turned off', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'recording-pill-dock-')); dirs.push(dir)
   const file = join(dir, 'settings.json')
-  updateSettings(file, { showRecordingPill: false })
-  const deps = hook(file, vi.fn(), vi.fn(), os)
-  const prefs = hookPreferences(deps)
-  handlers.get('settings:recording-pill')!(null, false)
+  updateSettings(file, { showInMenuBar: false, showRecordingPill: false })
+  hook(file, vi.fn(), vi.fn())
   expect(handlers.get('settings:get')!().showRecordingPill).toBe(true)
-  prefs.setRecordingPill(false)
+  handlers.get('settings:recording-pill')!(null, false)
   expect(loadSettings(file).showRecordingPill).toBeUndefined()
-  expect(visibilityOf({ showInMenuBar: false, showRecordingPill: false }, 'darwin').showRecordingPill).toBe(true)
+  expect(handlers.get('settings:get')!().showRecordingPill).toBe(true)
 })

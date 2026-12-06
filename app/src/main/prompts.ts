@@ -4,22 +4,21 @@ import type { Prompt } from './detect'
 import type { Meeting } from './store'
 import type { PromptAction, PromptView } from '../shared/types'
 import { t } from '../shared/i18n'
-import { floatingType, floatOverFullScreen } from './float'
+import { floatOverFullScreen } from './float'
 import { activeMeeting, onMeetingStop } from './meeting'
 
 const BACKGROUND = process.env.YOGURT_BACKGROUND === '1'
 const ACTIONS: readonly string[] = ['take-notes', 'close', 'stop', 'keep-going'] satisfies PromptAction[]
 
 /** the card at the top right: small, frameless, on top of everything, appears without taking focus from what the person is doing */
-function createCard(kind: PromptView['kind'], os = 'darwin'): BrowserWindow {
+function createCard(kind: PromptView['kind']): BrowserWindow {
   const { workArea } = screen.getPrimaryDisplay()
   const width = 381, height = 60
   const background = () => nativeTheme.shouldUseDarkColors ? '#29292B' : '#FFFFFF'
   // A Mac: the Take notes card is a non-activating panel like the widget, so clicking it (its X included) never makes
   // Sufflor the active app and brings its window forward. The stop card takes keyboard focus, so it stays a plain window.
-  const type = floatingType(os, kind === 'start' ? 'panel' : undefined, kind === 'stop')
   const w = new BrowserWindow({
-    ...(type ? { type } : {}),
+    ...(kind === 'start' ? { type: 'panel' } : {}),
     width, height, x: workArea.x + workArea.width - width - 16, y: workArea.y + 12,
     frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, focusable: kind === 'stop', acceptFirstMouse: true, show: false, hasShadow: true, roundedCorners: true,
@@ -49,8 +48,6 @@ export function createPrompts(d: {
   dismissStop(): void
   /** show a meeting's note (clicking "Call ended") */
   open(meetingId: string): void
-  /** the computer the card is made for (a tool window off a Mac) */
-  os?: string
 }) {
   let card: BrowserWindow | undefined
   let view: PromptView | null = null
@@ -84,7 +81,7 @@ export function createPrompts(d: {
   const show = (v: PromptView) => {
     view = v
     if (card && !card.isDestroyed()) card.destroy()
-    card = createCard(v.kind, d.os)
+    card = createCard(v.kind)
     card.on('closed', () => { card = undefined })
     // hidden in tests so no window pops up; the page still runs
     if (!BACKGROUND) card.once('ready-to-show', () => card?.showInactive())

@@ -3,10 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { Check, ChevronDown, Info, Mic, Pause } from './Icons'
 import type { MicsView } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
-import { osWords } from '../keys'
 import { Swap } from './Swap'
-
-const autoInfo = () => osWords({ mac: t('Uses the microphone your Mac is set to'), other: t('Uses the microphone your computer is set to') })
 
 /** while the menu is open, mics plugged in or out show up this soon */
 const OPEN_REFRESH_MS = 1500
@@ -101,7 +98,7 @@ export function MicMenu({ recording, paused, placement = 'above' }: { recording:
             <span className="flex min-w-0 flex-col">
               <span className="flex items-center gap-1.5">
                 {t('Auto')}
-                <span data-testid="mic-auto-info" title={autoInfo()} aria-label={autoInfo()} className="text-muted">
+                <span data-testid="mic-auto-info" title={t('Uses the microphone your Mac is set to')} aria-label={t('Uses the microphone your Mac is set to')} className="text-muted">
                   <Info size={12} aria-hidden="true" />
                 </span>
               </span>

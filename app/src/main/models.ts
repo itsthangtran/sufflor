@@ -18,14 +18,11 @@ export function modelFiles(catalog: Catalog, installed?: Installed, parakeetOff 
     if (parakeet && is(installed.lid)) return is(installed.asr)
       ? msg('Detects the language and transcribes when Parakeet can’t.')
       : msg('Detects the spoken language for transcription.')
-    if (is(installed.asrMulti)) return msg('Transcribes other languages after the meeting.')
     if (is(installed.asr)) {
       if (parakeet) return msg('Transcribes languages Parakeet doesn’t cover and takes over if needed.')
-      if (installed.asrMulti) return msg('Transcribes English.')
-      return installed.asrAfterMeeting ? msg('Transcribes recordings after the meeting.') : msg('Transcribes your meetings.')
+      return msg('Transcribes your meetings.')
     }
     if (is(installed.lid)) return msg('Detects the spoken language for transcription.')
-    if (installed.smallerAsr?.some(is)) return msg('Takes over if a larger transcription model is too slow.')
     return msg('A transcription model Sufflor isn’t using.')
   }
   return [
@@ -47,7 +44,7 @@ export function modelFiles(catalog: Catalog, installed?: Installed, parakeetOff 
 /** Selected models stay protected while idle too: a recording or queued job can load them at any time. */
 export function modelsInUse(installed?: Installed, loadedNotes?: string): string[] {
   if (!installed) return loadedNotes ? [loadedNotes] : []
-  return [installed.asr, installed.asrMulti, installed.parakeet, installed.lid, ...(installed.smallerAsr ?? []),
+  return [installed.asr, installed.parakeet, installed.lid,
     installed.llm, installed.recommendedLlm, installed.embed, loadedNotes].filter((p): p is string => !!p)
 }
 

@@ -1,57 +1,31 @@
 import { execFile } from 'node:child_process'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, open, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, open, rm, stat } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { createInflateRaw, crc32 } from 'node:zlib'
 import yauzl from 'yauzl'
-import yazl from 'yazl'
 
-/**
- * The backup zip. A Mac zips with ditto, as it always has. Windows and Linux write and read the same plain zip in
- * JavaScript, streamed, so a backup made on one computer restores on any other.
- */
 const run = promisify(execFile)
-const mac = process.platform === 'darwin'
 
 /** dir's contents (not dir itself) into the zip at out */
 export async function pack(dir: string, out: string): Promise<void> {
-  if (mac) await run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', dir, out])
-  else await packPortable(dir, out)
+  await run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', dir, out])
 }
 
 /** the zip's contents into dir */
 export async function unpack(zip: string, dir: string): Promise<void> {
-  if (!mac) return unpackPortable(zip, dir)
   try {
     await run('/usr/bin/ditto', ['-x', '-k', zip, dir])
   } catch (e) {
-    // ditto can't read ZIP64, which Windows and Linux backups use past 4 GB: those are read here instead
+    // Legacy ZIP64 backups remain readable when ditto rejects them.
     if ((await ends(zip).catch(() => 'other')) !== 'zip64') throw e
     await rm(dir, { recursive: true, force: true })
     await mkdir(dir)
     await unpackPortable(zip, dir)
   }
-}
-
-// recordings are already compressed: storing them as they are is as small and much faster
-const stored = /\.(m4a|ogg|wav)$/i
-
-export async function packPortable(dir: string, out: string): Promise<void> {
-  const zip = new yazl.ZipFile()
-  const failed = new Promise<never>((_, reject) => zip.on('error', reject))
-  const written = pipeline(zip.outputStream, createWriteStream(out))
-  const add = async (rel: string) => {
-    for (const e of await readdir(join(dir, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name
-      if (e.isDirectory()) { zip.addEmptyDirectory(r); await add(r) }
-      else if (e.isFile()) zip.addFile(join(dir, r), r, { compress: !stored.test(r) })
-    }
-  }
-  try { await add('') } finally { zip.end() }
-  await Promise.race([written, failed])
 }
 
 /**

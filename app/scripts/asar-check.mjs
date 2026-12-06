@@ -10,8 +10,7 @@ const WORKSPACE = /^\/node_modules\/@yogurt(\/|$)/
 /** source folders among the archive's paths (top level, and workspace packages), each once */
 export const sourceFolders = (paths) => [...new Set(paths.flatMap((p) => (SOURCE.test(p) ? [p.split('/').slice(0, 2).join('/')] : WORKSPACE.test(p) ? ['/node_modules/@yogurt'] : [])))]
 
-// Windows lists the archive with backslashes
-export const checkAsar = (file) => sourceFolders(asar.listPackage(file, {}).map((p) => p.replaceAll('\\', '/')))
+export const checkAsar = (file) => sourceFolders(asar.listPackage(file, {}))
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const bad = checkAsar(process.argv[2])

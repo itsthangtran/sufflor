@@ -9,11 +9,6 @@ const OVERHEAD_GB = 1.5
 const DISK_HEADROOM_GB = 10
 const EFFICIENCY = 0.75
 const CONTEXTS = [16384, 8192]
-/** a gpuOnly model needs at least this share of its weights on the card */
-const GPU_ONLY_MIN_ON_CARD = 0.5
-
-interface Pool { device: Choice['device']; memGB: number; bw: number; gpuMemGB?: number; cpuBw?: number }
-
 /**
  * What a Mac's models may use: 70%, but never so much that less than 10 GB is left for macOS, the call app and a browser.
  * 70% alone gave a 24 GB Mac the 26B notes model, which froze it. Up to 20 GB stays at 70% (5 GB or so left): the cap
@@ -24,39 +19,15 @@ function unifiedGB(totalGB: number): number {
   return totalGB <= 20 ? totalGB * 0.7 : Math.min(totalGB * 0.7, totalGB - MAC_LEFT_FREE_GB)
 }
 
-function pools(hw: Hardware): Pool[] {
-  if (hw.gpu.kind === 'unified') return [{ device: 'gpu', memGB: unifiedGB(hw.totalRamGB), bw: bandwidthGBs(hw, 'gpu') }]
-  const cpu: Pool = { device: 'cpu', memGB: hw.totalRamGB * 0.5, bw: bandwidthGBs(hw, 'cpu') }
-  if (hw.gpu.kind !== 'discrete') return [cpu]
-  const gpu: Pool = { device: 'gpu', memGB: hw.gpu.vramGB * 0.95, bw: bandwidthGBs(hw, 'gpu') }
-  // llama.cpp offloads as many layers as fit on the card and runs the rest from system memory
-  const split: Pool = { device: 'split', memGB: gpu.memGB + cpu.memGB, bw: gpu.bw, gpuMemGB: gpu.memGB, cpuBw: cpu.bw }
-  return [gpu, split, cpu]
-}
-
-function evaluate(hw: Hardware, model: CatalogModel, build: CatalogBuild): Choice | null {
-  let best: Choice | null = null
-  for (const pool of pools(hw)) {
-    const kv = (c: number) => (KV_GB_PER_1K * c) / 1024
-    const ctx = CONTEXTS.find((c) => c <= model.contextMax && build.sizeGB + kv(c) + OVERHEAD_GB <= pool.memGB)
-    if (!ctx) continue
-    const bytesPerToken = build.sizeGB * (build.activeParamsB / build.paramsB)
-    // the share of the weights on the card; the cache and overhead live there too
-    const onCard = pool.gpuMemGB === undefined ? 1 : Math.min(1, Math.max(0, pool.gpuMemGB - kv(ctx) - OVERHEAD_GB) / build.sizeGB)
-    if (pool.device === 'split' && onCard >= 1) continue // fits on the card: that's the gpu pool
-    // no usable card, or one too small for it (a 4 GB GTX 1650): it would run from memory, so it isn't offered (#32)
-    if (model.gpuOnly && (pool.device === 'cpu' || onCard < GPU_ONLY_MIN_ON_CARD)) continue
-    // graphics built into the processor off a Mac (a Radeon 680M) run it from the same memory, at the processor's speed
-    if (model.gpuOnly && hw.os !== 'darwin' && hw.gpu.kind === 'unified') continue
-    const secPerToken = (bytesPerToken * onCard) / pool.bw + (pool.cpuBw ? (bytesPerToken * (1 - onCard)) / pool.cpuBw : 0)
-    const estTokPerSec = Math.round((1 / secPerToken) * EFFICIENCY * 10) / 10
-    const choice: Choice = {
-      model, build, contextSize: ctx, estTokPerSec, device: pool.device,
-      needsDiskGB: Math.max(0, Math.round((build.sizeGB + DISK_HEADROOM_GB - hw.freeDiskGB) * 100) / 100),
-    }
-    if (!best || choice.contextSize > best.contextSize || (choice.contextSize === best.contextSize && choice.estTokPerSec > best.estTokPerSec)) best = choice
+function evaluate(hw: Hardware, model: CatalogModel, build: CatalogBuild, memGB: number, bandwidth: number): Choice | null {
+  const ctx = CONTEXTS.find((c) => c <= model.contextMax && build.sizeGB + (KV_GB_PER_1K * c) / 1024 + OVERHEAD_GB <= memGB)
+  if (!ctx) return null
+  const bytesPerToken = build.sizeGB * (build.activeParamsB / build.paramsB)
+  const estTokPerSec = Math.round((1 / (bytesPerToken / bandwidth)) * EFFICIENCY * 10) / 10
+  return {
+    model, build, contextSize: ctx, estTokPerSec, device: 'gpu',
+    needsDiskGB: Math.max(0, Math.round((build.sizeGB + DISK_HEADROOM_GB - hw.freeDiskGB) * 100) / 100),
   }
-  return best
 }
 
 // Agent tasks need room: among equal agent scores, full context beats a squeezed one.
@@ -68,8 +39,9 @@ const rank = (a: Choice, b: Choice) =>
 
 export function pick(hw: Hardware, models: CatalogModel[], opts: { minTokPerSec?: number } = {}): PickResult {
   const minTok = opts.minTokPerSec ?? MIN_TOK_PER_SEC
+  const memGB = unifiedGB(hw.totalRamGB), bandwidth = bandwidthGBs(hw)
   const runs = models
-    .map((m) => m.builds.map((b) => evaluate(hw, m, b)).filter((c): c is Choice => c !== null).sort(rank)[0])
+    .map((m) => m.builds.map((b) => evaluate(hw, m, b, memGB, bandwidth)).filter((c): c is Choice => c !== null).sort(rank)[0])
     .filter((c): c is Choice => !!c)
   // a last-resort model or a squeezed build isn't offered where something better runs well
   const good = new Set(runs.filter((c) => c.estTokPerSec >= minTok && !c.model.lastResort).map((c) => c.model.id))

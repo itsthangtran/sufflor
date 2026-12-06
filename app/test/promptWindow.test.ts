@@ -41,25 +41,12 @@ it('gives both prompts the same compact frame and top-right placement', () => {
   prompts.askStop({id:'meeting',title:'Design review'} as any)
   expect(state.windows[1].options).toMatchObject({width:381,height:60,x:803,y:12,focusable:true})
 })
-it("a Mac's Take notes card is a non-activating panel, so its X never brings Sufflor forward; Windows and Linux make it a tool window that never takes focus", async () => {
+it('the Take notes card is non-activating, so its X never brings Sufflor forward', () => {
   prompts.offer({key:'call',app:'Zoom',title:''} as any)
   expect(state.windows[0].options.type).toBe('panel')
   prompts.askStop({id:'meeting',title:'Design review'} as any)
   // the stop card takes keyboard focus for its buttons, so it stays a plain window
   expect(state.windows.at(-1).options.type).toBeUndefined()
-  prompts.hide()
-  const { createPrompts } = await import('../src/main/prompts')
-  const pc = createPrompts({ windowVisible:()=>true,takeNotes:vi.fn(),stop:vi.fn(),dismissed:vi.fn(),keepGoing:vi.fn(),dismissStop:vi.fn(),open:vi.fn(),os:'win32'})
-  pc.offer({key:'call',app:'Zoom',title:''} as any)
-  expect(state.windows.at(-1).options).toMatchObject({type:'toolbar',focusable:false,skipTaskbar:true})
-  pc.hide()
-  const linux = createPrompts({windowVisible:()=>true,takeNotes:vi.fn(),stop:vi.fn(),dismissed:vi.fn(),keepGoing:vi.fn(),dismissStop:vi.fn(),open:vi.fn(),os:'linux'})
-  // Linux: a card that never takes focus is a notification, which window managers never focus (#193); the stop card takes it
-  linux.offer({key:'call',app:'Zoom',title:''} as any)
-  expect(state.windows.at(-1).options).toMatchObject({type:'notification',focusable:false})
-  linux.askStop({id:'meeting',title:'Design review'} as any)
-  expect(state.windows.at(-1).options).toMatchObject({type:'toolbar',focusable:true})
-  linux.hide()
 })
 it('uses the current app appearance and updates the native background without leaking listeners', () => {
   state.dark = true

@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Ellipsis, Pencil, Plus, Trash2 } from './Icons'
 import { t } from '../../../shared/i18n'
-import { osWords } from '../keys'
 import { Modal, ModalClose } from './Modal'
 
 type Edit = 'rename' | 'delete'
@@ -54,7 +53,7 @@ export function ConversationDialog({ id, title, kind, container, onClose, onDele
   return <Modal container={container} busy={busy} testId={kind === 'delete' ? 'chat-delete-confirm' : 'chat-rename-dialog'}
     role={kind === 'delete' ? 'alertdialog' : 'dialog'} onCancel={onClose}
     title={kind === 'delete' ? t('Delete “{title}”?', { title: title || t('New chat') }) : t('Rename “{title}”', { title: title || t('New chat') })}
-    description={kind === 'delete' ? osWords({ mac: t('This conversation is removed from this Mac for good. Your meetings stay as they are.'), other: t('This conversation is removed from this computer for good. Your meetings stay as they are.') }) : undefined}>
+    description={kind === 'delete' ? t('This conversation is removed from this Mac for good. Your meetings stay as they are.') : undefined}>
     <form onSubmit={e => { e.preventDefault(); void save() }}>
       {kind === 'rename' && <div className="people-add-field mx-5 mb-4 flex h-9 items-center rounded-md border border-line bg-card px-2.5">
         <input data-dialog-focus data-testid="chat-rename-input" aria-label={t('Conversation name')} value={draft} maxLength={200}

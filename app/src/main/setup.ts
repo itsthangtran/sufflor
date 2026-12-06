@@ -1,28 +1,10 @@
-import { asrCandidates, parakeetKeepsUp, pick, pickAsr, pickBySpeed, speedKey, type Catalog, type CatalogAsr, type Choice, type Hardware } from '@yogurt/picker'
+import { parakeetKeepsUp, pick, pickAsr, type Catalog, type CatalogAsr, type Choice, type Hardware } from '@yogurt/picker'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ChecksumError, DiskSpaceError, ensureFile, fileNameFor, isVerified, partialDownloadGB, type DownloadDeps } from './downloader'
 import type { SetupState } from '../shared/types'
 import { t } from '../shared/i18n'
-import { tooSlow, tooWeak } from './localCheck'
-import type { Spoken } from '../shared/spoken'
-
-/** What the speed check found on one computer (speedKey): the model kept (null: none keeps up) and each one's time over the clip's length */
-export type SpeedResult = { key: string; model: string | null; rtf: Record<string, number | null>; at: number; /** whisper had to leave the graphics card while it was timed */ gpuOff?: boolean
-  /** times on the processor alone, for models too slow on the graphics */ cpuRtf?: Record<string, number | null>
-  /** the model kept up on the processor, not the graphics: whisper stays there */ cpu?: boolean
-  /** none keeps up live: meetings are transcribed from the recording after they end */ afterMeeting?: boolean
-  /** the model kept is weak outside English: this better one reads meetings in other languages after they end (#107) */ multi?: { model: string; cpu?: boolean }
-  /** Parakeet's time on the processor (null: out of time); not there: not timed yet */ parakeet?: number | null
-  /** false: Parakeet keeps up, so the whisper models were not timed (model is the small one that hears languages); they are once a bigger whisper is wanted */ whisperTimed?: boolean }
-/** Windows and Linux: time a speech model on this computer (null: it ran out of time), and keep what was found */
-export type SpeedDeps = {
-  /** cpu: on the processor alone, never the graphics */
-  measure(modelPath: string, o?: { cpu?: boolean }): Promise<{ rtf: number | null; gpuOff?: boolean }>
-  load(): SpeedResult | undefined
-  save(r: SpeedResult): void
-}
 
 export type SetupDeps = {
   getHardware(): Promise<Hardware>
@@ -38,8 +20,6 @@ export type SetupDeps = {
   /** the first notes model downloads after ready: the waits between tries when it fails (the last one repeats) */
   notesRetryMs?: number[]
   upgradePreference?: { load(): boolean; save(skipped: boolean): void }
-  /** Windows and Linux: the speed check picks the speech model (a Mac never has it: turbo, as always) */
-  speed?: SpeedDeps
   /** Parakeet for the languages it covers (asr/parakeet.ts); left out: whisper only, as before it existed */
   parakeet?: ParakeetDeps
 }
@@ -48,8 +28,7 @@ export type ParakeetDeps = {
   /** why Parakeet may not be used here (the kill switch, no parakeet-server in this build), for the log; null: it may */
   off(): string | null
   /**
-   * Parakeet tried on the bundled clip the way meetings will run it (the processor on Windows and Linux, Metal on a
-   * Mac): its time over the clip's length, null when it ran out of time or heard no words. It may throw (the helper
+   * Parakeet tried on the bundled clip with Metal: its time over the clip's length, null when it ran out of time or heard no words. It may throw (the helper
    * won't start): that is "not usable now", never a setup error. Left out: adopted untried.
    */
   measure?(modelPath: string): Promise<number | null>
@@ -62,19 +41,10 @@ export type ParakeetDeps = {
 }
 
 /** Where the models ended up, for the parts of the app that use them; llm once the first notes model is in (after ready) */
-export type Installed = { asr: string; /** whisper runs on the processor: it kept up there and not on the graphics */ asrCpu?: true; /** whisper can't keep up live here: meetings are transcribed after they end */ asrAfterMeeting?: true; /** asr is weak outside English: meetings in other languages are read with this one after they end (#107) */ asrMulti?: string; /** asrMulti runs on the processor */ asrMultiCpu?: true; /** smaller speech models already on disk, best first: one takes over when the processor is too slow for asr (#156) */ smallerAsr?: string[]
-  /** Parakeet's model, once it is downloaded, checked and (Windows and Linux) fast enough: it reads the languages it covers, asr the rest */ parakeet?: string
+export type Installed = { asr: string
+  /** Parakeet's model, once checked on this Mac: it reads the languages it covers, asr the rest */ parakeet?: string
   /** with parakeet: the small whisper that hears which language a track is in (asr itself until a bigger one is there) */ lid?: string
   llm?: string; recommendedLlm?: string; /** meaning search across meetings; word search works without it */ embed?: string }
-
-/**
- * The speech model for a meeting in this spoken language: English only reads with asr as always; Multi-language with
- * asrMulti where there is one, from the recording after the meeting (#107: base kept up live, but is poor outside English).
- */
-export function asrFor(i: Installed, spoken: Spoken): { path: string; cpu: boolean; afterMeeting: boolean } {
-  if (spoken !== 'en' && i.asrMulti) return { path: i.asrMulti, cpu: !!i.asrMultiCpu, afterMeeting: true }
-  return { path: i.asr, cpu: !!i.asrCpu, afterMeeting: !!i.asrAfterMeeting }
-}
 
 /** the first notes model keeps being tried after ready: a minute, five, then every ten (a download picks up where it stopped) */
 const NOTES_RETRY_MS = [60_000, 5 * 60_000, 10 * 60_000]
@@ -115,11 +85,9 @@ export class SetupController {
   private embedListeners = new Set<() => void>()
   /** the embedding model's download, while it keeps being tried after a failure */
   private embedding: Promise<void> | undefined
-  /** Try again after an error: time the speech models again instead of trusting what was stored */
-  private recheck = false
   /** Parakeet arriving on a computer that already transcribes with whisper, and a bigger whisper fetched later: after ready */
   private speech: Promise<void> | undefined
-  /** fetches (and on Windows and Linux picks by speed) the bigger whisper; set at ready when one may still be wanted */
+  /** fetches the bigger whisper; set at ready when one may still be wanted */
   private whisperLater: (() => Promise<void>) | undefined
   private whisperAsked = false
   private whisperListeners = new Set<() => void>()
@@ -297,7 +265,7 @@ export class SetupController {
 
   /** Retry setup, wake the existing first-model wait, or retry the failed bigger model. */
   async retry() {
-    if (this._state.phase === 'error') { this.recheck = true; return this.start() }
+    if (this._state.phase === 'error') return this.start()
     if (this.retryNotes) { this.retryNotes(); return }
     if (this._state.phase === 'ready' && this.backgroundFailed) this.downloadUpgrade()
   }
@@ -307,8 +275,7 @@ export class SetupController {
     try {
       const [hw, catalog] = await Promise.all([this.deps.getHardware(), this.deps.getCatalog()])
       const llm = pick(hw, catalog.models)
-      const weak = tooWeak(hw, !!llm.recommended)
-      if (!llm.recommended || weak) return this.set({ phase: 'error', fraction: 0, message: weak ?? '' })
+      if (!llm.recommended) return this.set({ phase: 'error', fraction: 0, message: t('Sufflor needs a Mac with at least 8 GB of memory.') })
 
       // The first notes model is the starter when it downloads faster than the pick; otherwise the pick itself.
       const starter = llm.starter && llm.starter.build.sizeGB < llm.recommended.build.sizeGB ? llm.starter : llm.recommended
@@ -325,7 +292,7 @@ export class SetupController {
       const lidModel = catalog.parakeet && catalog.asr.find((a) => a.id === catalog.parakeet!.languageId)
       const off = !this.deps.parakeet ? 'off' : !catalog.parakeet || !lidModel ? 'it is not in this catalog' : this.deps.parakeet.off()
       if (this.deps.parakeet && off) console.info('ASR', `Parakeet is not used, whisper reads every language: ${off}`)
-      const pk = off || !catalog.parakeet || !lidModel ? undefined : { deps: this.deps.parakeet!, item: asrItem(catalog.parakeet), lid: asrItem(lidModel), lidId: lidModel.id }
+      const pk = off || !catalog.parakeet || !lidModel ? undefined : { deps: this.deps.parakeet!, item: asrItem(catalog.parakeet), lid: asrItem(lidModel) }
       this.whisperLater = undefined
       this.whisperAsked = false
       // whisper-server is built into the app (catalog.whisperServer.bundled), so only the speech model is downloaded for it.
@@ -338,27 +305,9 @@ export class SetupController {
       const e = catalog.embedding
       const embedItem: Item = { url: e.url, sha256: e.sha256, bytes: e.bytes, dir: dirs.embed, fileName: fileNameFor(e.url) }
 
-      // Windows and Linux: the speed check's stored pick for this computer, or the models it will time, best first
-      const speed = hw.os === 'darwin' ? undefined : this.deps.speed
-      const key = speedKey(hw)
-      const saved = speed && !this.recheck ? speed.load() : undefined
-      this.recheck = false
-      // a computer an earlier version stored as too slow (model null) is timed again: there is always a model now
-      const known = saved?.key === key && saved.model ? saved : undefined
-      const candidates = speed ? asrCandidates(hw, catalog) : []
-      if (speed && !candidates.length) return this.set({ phase: 'error', fraction: 0, message: tooSlow(hw.os) })
-      // whisperTimed false: an earlier start kept Parakeet and timed no whisper; the model named is only the small one beside it
-      const keep = known && known.whisperTimed !== false ? candidates.find((a) => a.id === known.model) : undefined
-      // a whisper model this computer already transcribes with: Parakeet then arrives in the background, after ready
-      const macHas = !speed && pk ? [asr.model, ...(asr.fallback ? [asr.fallback] : [])].map(asrItem).find(here) : undefined
-      const existing = speed ? !!keep && here(asrItem(keep)) : !!macHas
-      // nothing here yet: Parakeet and the small whisper are the first download, and (Windows and Linux) Parakeet is timed
-      const pkFirst = !!pk && !existing
-      let how: Pick<Installed, 'asrCpu' | 'asrAfterMeeting'> = keep ? { ...(known?.cpu ? { asrCpu: true } : {}), ...(known?.afterMeeting ? { asrAfterMeeting: true } : {}) } : {}
-      const keepMulti = keep && known?.multi && candidates.find((a) => a.id === known.multi!.model)
-      let multi: Pick<Installed, 'asrMulti' | 'asrMultiCpu'> = {}
-
-      const waitFor: Item[] = pkFirst ? [pk.item, pk.lid] : [macHas ?? asrItem(speed ? keep ?? candidates[0] : asr.model), ...(keepMulti ? [asrItem(keepMulti)] : [])]
+      // Existing Whisper stays available while Parakeet is prepared in the background.
+      const existing = pk ? [asr.model, ...(asr.fallback ? [asr.fallback] : [])].map(asrItem).find(here) : undefined
+      const waitFor = pk && !existing ? [pk.item, pk.lid] : [existing ?? asrItem(asr.model)]
       const total = waitFor.reduce((n, i) => n + i.bytes, 0)
       // room for the first notes model too, so it never runs out of disk after ready
       await this.checkDisk([...waitFor, ...(hasUpgrade ? [] : [starterItem]), embedItem])
@@ -378,10 +327,7 @@ export class SetupController {
       let asrPath: string | undefined
       /** Parakeet's model and the small whisper, once both are in and Parakeet may read live here */
       let parakeet: Pick<Installed, 'parakeet' | 'lid'> = {}
-      /** this start's finding about Parakeet's speed (Windows and Linux), kept with the whisper models' */
-      let pkRtf: number | null | undefined = known?.parakeet
-      let whisperTimed = known?.whisperTimed
-      if (pkFirst) {
+      if (pk && !existing) {
         try {
           const [model, lid] = [await get(pk.item), await get(pk.lid)]
           let ok = true
@@ -389,29 +335,17 @@ export class SetupController {
             // "Preparing the transcription model" while it is tried
             this.set({ phase: 'downloading', fraction: 1 })
             // tried on this computer before: not again
-            let r: number | null | 'failed' | undefined = speed ? pkRtf : this.tested(pk.item) ? 0 : undefined
-            if (r === undefined) {
-              r = await this.tryParakeet(pk.deps, model)
+            if (!this.tested(pk.item)) {
+              const r = await this.tryParakeet(pk.deps, model)
+              ok = r !== 'failed' && parakeetKeepsUp(r)
               if (r !== 'failed') console.log(`speed check: ${catalog.parakeet!.id} took ${r === null ? 'too long, or heard no words' : `${r.toFixed(2)} x the clip's length`}`)
-            }
-            // would not run: nothing is noted, its file stays, and the next start tries again
-            if (r === 'failed') ok = false
-            else {
-              if (speed) pkRtf = r
-              ok = parakeetKeepsUp(r)
-              if (ok && !speed) this.markTested(pk.item)
-              if (!ok) {
-                console.warn('ASR', speed ? "Parakeet does not keep up live on this computer's processor: whisper is picked as before" : 'Parakeet did not read the test clip on this computer: whisper is picked as before')
-                // too slow here for good (the speed check remembers); a Mac tries again at the next start
-                if (speed) this.removeFiles(model)
-              }
+              if (ok) this.markTested(pk.item)
+              else if (r !== 'failed') console.warn('ASR', 'Parakeet did not read the test clip on this computer: whisper is picked as before')
             }
           }
           if (ok) {
             parakeet = { parakeet: model, lid }
             asrPath = lid
-            // the whisper models are not timed (or fetched) until a language Parakeet doesn't cover turns up
-            if (speed) { whisperTimed = false; speed.save({ key, model: pk.lidId, rtf: {}, ...(pkRtf !== undefined ? { parakeet: pkRtf } : {}), whisperTimed, at: Date.now() }) }
           }
         } catch (err) {
           // never without a speech model over this: whisper as before
@@ -419,24 +353,7 @@ export class SetupController {
           console.warn('ASR', 'Parakeet downloaded damaged twice: whisper is picked as before')
         }
       }
-      if (asrPath) { /* Parakeet and the small whisper */ }
-      else if (macHas) asrPath = await get(macHas)
-      else if (speed && keep) {
-        asrPath = await get(asrItem(keep))
-        if (keepMulti) multi = { asrMulti: await get(asrItem(keepMulti)), ...(known?.multi?.cpu ? { asrMultiCpu: true } : {}) }
-      } else if (speed) {
-        const r = await this.timeSpeech(speed, candidates, get, asrItem, hw.gpu.kind !== 'none')
-        speed.save({ key, ...r.result, ...(pkRtf !== undefined ? { parakeet: pkRtf } : {}), at: Date.now() })
-        // every model downloaded corrupted: nothing to transcribe with
-        if (!r.path) return this.set({ phase: 'error', fraction: this._state.fraction, message: tooSlow(hw.os) })
-        asrPath = r.path
-        how = { ...(r.result.cpu ? { asrCpu: true } : {}), ...(r.result.afterMeeting ? { asrAfterMeeting: true } : {}) }
-        if (r.result.afterMeeting) console.warn(`speed check: no speech model keeps up live here; ${r.result.model} transcribes meetings after they end`)
-        if (r.multiPath) {
-          multi = { asrMulti: r.multiPath, ...(r.result.multi?.cpu ? { asrMultiCpu: true } : {}) }
-          console.warn(`speed check: ${r.result.model} is weak outside English; ${r.result.multi!.model} transcribes meetings in other languages after they end`)
-        }
-      }
+      if (existing) asrPath = await get(existing)
       while (!asrPath) {
         try { asrPath = await get(asrItem(asr.model)) } catch (err) {
           if (!(err instanceof ChecksumError) || !asr.fallback) throw err
@@ -444,12 +361,9 @@ export class SetupController {
           asr = pickAsr(hw, catalog, { exclude: tried })
         }
       }
-      // never downloaded for this: only what is already there (a model the speed check or an earlier pick left)
-      const picked = catalog.asr.findIndex((a) => join(dirs.asr, fileNameFor(a.url)) === asrPath)
-      const smallerAsr = picked < 0 ? [] : catalog.asr.slice(picked + 1).map(asrItem).filter((i) => isVerified(i.dir, i.fileName, this.sha(i))).map((i) => join(i.dir, i.fileName))
       // an earlier start already fetched (and timed) Parakeet next to the whisper this computer had
-      if (pk && existing && !parakeet.parakeet && here(pk.item) && here(pk.lid) && (!pk.deps.measure || (speed ? parakeetKeepsUp(pkRtf) : this.tested(pk.item)))) parakeet = { parakeet: pathOf(pk.item), lid: pathOf(pk.lid) }
-      this.paths = { asr: asrPath, ...how, ...multi, ...(smallerAsr.length ? { smallerAsr } : {}), ...parakeet }
+      if (pk && existing && here(pk.item) && here(pk.lid) && (!pk.deps.measure || this.tested(pk.item))) parakeet = { parakeet: pathOf(pk.item), lid: pathOf(pk.lid) }
+      this.paths = { asr: asrPath, ...parakeet }
       console.info('ASR', parakeet.parakeet ? `Parakeet reads the languages it covers, whisper (${basename(asrPath)}) the rest` : `whisper (${basename(asrPath)}) reads every language`)
       if (hasUpgrade) {
         this.paths.recommendedLlm = join(bigger!.dir, bigger!.fileName)
@@ -457,7 +371,7 @@ export class SetupController {
       }
       this.set({ phase: 'ready', fraction: 1, notesUpgradeBytes: bigger?.bytes, notesUpgradeSkipped: skipped, notesUpgradeInstalled: hasUpgrade })
       this.startNotes(starterItem, embedItem)
-      if (pk) this.startSpeech({ pk, existing, speed, key, pkRtf, whisperTimed, candidates, asrItem, hw, big: asrItem(asr.model) })
+      if (pk) this.startSpeech(pk, !!existing, asrItem(asr.model))
     } catch (err) {
       console.error('setup failed', err)
       this.set({ phase: 'error', fraction: this._state.fraction, message: friendly(err) })
@@ -465,93 +379,39 @@ export class SetupController {
   }
 
   /**
-   * Windows and Linux: download each speech model in turn and time it on a short clip, until one reads two voices as fast
-   * as they talk. The ones that were too slow are deleted again. A model that downloads corrupted is skipped.
-   */
-  private async timeSpeech(speed: SpeedDeps, candidates: CatalogAsr[], get: (i: Item) => Promise<string>, asrItem: (m: CatalogAsr) => Item, graphics: boolean, o: { /** after ready: nothing is shown */ quiet?: boolean; /** a file to leave alone whichever model is kept (the small whisper Parakeet needs) */ keep?: string } = {}) {
-    const paths = new Map<string, string>()
-    let gpuOff = false
-    /** models whose graphics run fell back to the processor: timing them there again would measure the same */
-    const ranOnCpu = new Set<string>()
-    const corrupt = new Set<string>()
-    const r = await pickBySpeed(candidates, async (m, onCpu) => {
-      if (corrupt.has(m.id)) return null
-      if (!paths.has(m.id)) {
-        try { paths.set(m.id, await get(asrItem(m))) } catch (err) {
-          if (err instanceof ChecksumError) { console.warn(`speed check: ${m.id} downloaded corrupted, trying the next one`); corrupt.add(m.id); return null }
-          throw err
-        }
-      }
-      // "Preparing the transcription model" while it is timed
-      if (!o.quiet) this.set({ phase: 'downloading', fraction: 1 })
-      const t = await speed.measure(paths.get(m.id)!, onCpu ? { cpu: true } : undefined)
-      if (t.gpuOff && !onCpu) { gpuOff = true; ranOnCpu.add(m.id) }
-      console.log(`speed check: ${m.id}${onCpu ? ' on the processor' : ''} took ${t.rtf === null ? 'too long' : `${t.rtf.toFixed(2)} x`} the clip's length`)
-      return t.rtf
-    // small may lag a little behind live: base and tiny are very weak outside English (#107). With graphics, a model too
-    // slow there is timed on the processor too (turbo never: 4 to 9 times too slow there); a built-in Radeon can be slower
-    // base and tiny (last resort) are weak outside English: a better one that reads recordings after the meeting is kept too
-    }, { lagsOk: (m) => m.id.startsWith('whisper-small'), cpuToo: (m) => graphics && !m.gpuOnly && !ranOnCpu.has(m.id) && !corrupt.has(m.id), weak: (m) => !!m.lastResort })
-    // the smallest fallback may be one that downloaded corrupted: then the smallest that did not
-    const model = r.model && !corrupt.has(r.model.id) ? r.model : [...candidates].reverse().find((c) => paths.has(c.id) && !corrupt.has(c.id)) ?? null
-    const multi = model === r.model && r.multi && paths.has(r.multi.model.id) ? r.multi : undefined
-    for (const [id, p] of paths) if (id !== model?.id && id !== multi?.model.id && p !== o.keep) rmSync(p, { force: true })
-    return { path: model && paths.get(model.id), multiPath: multi && paths.get(multi.model.id), result: { model: model?.id ?? null, rtf: r.rtf, ...(r.cpuRtf ? { cpuRtf: r.cpuRtf } : {}), ...(gpuOff ? { gpuOff } : {}), ...(r.cpu && model === r.model ? { cpu: true } : {}), ...(r.afterMeeting || model !== r.model ? { afterMeeting: true } : {}), ...(multi ? { multi: { model: multi.model.id, ...(multi.cpu ? { cpu: true } : {}) } } : {}) } }
-  }
-
-  /**
    * After ready, without holding anything up. A computer that already transcribes with whisper gets Parakeet and the
-   * small whisper now, checked (and on Windows and Linux timed, while no meeting runs) before the next meeting uses
+   * small whisper now, checked while no meeting runs before the next meeting uses
    * them; until then, and if any of it fails, whisper keeps reading everything. And where Parakeet is the reader, the
    * bigger whisper is fetched once a language it doesn't cover is wanted.
    */
-  private startSpeech(a: { pk: { deps: ParakeetDeps; item: Item; lid: Item; lidId: string }; existing: boolean; speed: SpeedDeps | undefined; key: string; pkRtf: number | null | undefined; whisperTimed: boolean | undefined; candidates: CatalogAsr[]; asrItem: (m: CatalogAsr) => Item; hw: Hardware; big: Item }) {
-    const { pk, speed } = a
+  private startSpeech(pk: { deps: ParakeetDeps; item: Item; lid: Item }, existing: boolean, big: Item) {
     const here = (i: Item) => isVerified(i.dir, i.fileName, this.sha(i))
     const arrive = async () => {
-      if (!a.existing || this.paths?.parakeet) return
-      // timed before and too slow here: it is not fetched again
-      if (speed && pk.deps.measure && a.pkRtf !== undefined && !parakeetKeepsUp(a.pkRtf)) return
+      if (!existing || this.paths?.parakeet) return
       if (!here(pk.item)) console.info('ASR', `downloading Parakeet (${(pk.item.bytes / 1e6).toFixed(0)} MB) in the background; whisper keeps reading every language until it is in`)
       const [model, lid] = [await this.fetch(pk.item), await this.fetch(pk.lid)]
-      if (pk.deps.measure && (speed ? a.pkRtf === undefined : !this.tested(pk.item))) {
+      if (pk.deps.measure && !this.tested(pk.item)) {
         const r = await this.tryParakeet(pk.deps, model, true)
         if (r === 'failed') return
         console.log(`speed check: Parakeet took ${r === null ? 'too long, or heard no words' : `${r.toFixed(2)} x the clip's length`}`)
-        if (speed) { const saved = speed.load(); if (saved?.key === a.key) speed.save({ ...saved, parakeet: r }) }
         if (!parakeetKeepsUp(r)) {
-          console.warn('ASR', speed ? "Parakeet does not keep up live on this computer's processor: whisper keeps reading every language" : 'Parakeet did not read the test clip on this computer: whisper keeps reading every language')
-          if (speed) this.removeFiles(model)
+          console.warn('ASR', 'Parakeet did not read the test clip on this computer: whisper keeps reading every language')
           return
         }
-        if (!speed) this.markTested(pk.item)
+        this.markTested(pk.item)
       }
       if (!this.paths) return
       this.paths = { ...this.paths, parakeet: model, lid }
       console.info('ASR', 'Parakeet is in and checked: from the next meeting it reads the languages it covers')
     }
     // a bigger whisper for the languages Parakeet doesn't cover, where the small one is all there is
-    if (!a.existing) this.whisperLater = async () => {
+    if (!existing) this.whisperLater = async () => {
       if (!this.paths?.parakeet || this.paths.asr !== this.paths.lid) return
-      if (!speed) {
-        if (!here(a.big)) console.info('ASR', `downloading ${a.big.fileName} in the background for the languages Parakeet does not cover`)
-        const path = await this.fetch(a.big)
-        if (this.paths) this.paths = { ...this.paths, asr: path }
-        console.info('ASR', `${a.big.fileName} is in: it reads the languages Parakeet does not cover`)
-        this.whisperLanded()
-        return
-      }
-      // the first one downloads at once, also while a meeting runs; only the timing waits for it to end
-      if (a.candidates[0]) await this.fetch(a.asrItem(a.candidates[0])).catch((err) => { if (!(err instanceof ChecksumError)) throw err })
-      await this.whenQuiet()
-      console.info('ASR', 'timing the whisper models in the background for the languages Parakeet does not cover')
-      const calm: SpeedDeps = { ...speed, measure: (path, o) => this.quietly(() => speed.measure(path, o)) }
-      const r = await this.timeSpeech(calm, a.candidates, (i) => this.fetch(i), a.asrItem, a.hw.gpu.kind !== 'none', { quiet: true, keep: this.paths.lid })
-      if (!r.path || !this.paths) return
-      speed.save({ key: a.key, ...r.result, parakeet: a.pkRtf ?? speed.load()?.parakeet, whisperTimed: true, at: Date.now() })
-      this.paths = { ...this.paths, asr: r.path, asrCpu: r.result.cpu ? true : undefined, asrAfterMeeting: r.result.afterMeeting ? true : undefined, asrMulti: r.multiPath, asrMultiCpu: r.result.multi?.cpu ? true : undefined }
-      console.info('ASR', `${r.result.model} reads the languages Parakeet does not cover${r.result.afterMeeting ? ', after the meeting' : ''}`)
-      if (this.paths.asr !== this.paths.lid) this.whisperLanded()
+      if (!here(big)) console.info('ASR', `downloading ${big.fileName} in the background for the languages Parakeet does not cover`)
+      const path = await this.fetch(big)
+      if (this.paths) this.paths = { ...this.paths, asr: path }
+      console.info('ASR', `${big.fileName} is in: it reads the languages Parakeet does not cover`)
+      this.whisperLanded()
     }
     this.trackSpeech(arrive().catch((err) => console.warn('ASR', 'Parakeet did not download yet; whisper keeps reading every language, and it is tried again at the next start', err)))
     if (pk.deps.wantsWhisper()) this.wantWhisper()

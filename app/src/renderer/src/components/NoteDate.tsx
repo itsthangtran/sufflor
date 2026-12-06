@@ -68,9 +68,7 @@ export function NoteDate({ m }: { m: Meeting }) {
 
 function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, motionProps, onClose }: { m: Meeting; details?: NoteCalendar; event?: CalEvent; eventTitle?: string; color?: string; refreshLinked: () => void; chip: RefObject<HTMLButtonElement | null>; motionProps: ReturnType<typeof usePopoverPresence>['props']; onClose: (restore?: boolean) => void }) {
   const card = useRef<HTMLDivElement>(null)
-  // no calendar on this computer (Windows, Linux): the date and length only, as for a note with no event
-  const calendar = window.yogurt.capabilities.calendar
-  const linked = calendar && !!m.eventId
+  const linked = !!m.eventId
   const [revision, setRevision] = useState(0)
   const [picking, setPicking] = useState(false)
   const [day, setDay] = useState(m.eventStartedAt ?? m.startedAt)
@@ -80,7 +78,7 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
   const [linking, setLinking] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const [compactDate, setCompactDate] = useState(false)
-  const loadingPhase = useLoadingState(calendar && !linked && !result)
+  const loadingPhase = useLoadingState(!linked && !result)
   const pickerKeyboard = useRef(false)
   const previous = useRef<HTMLButtonElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -100,7 +98,7 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
     setResult(days.current.get(new Date(nextDay).toDateString()))
   }
   useEffect(() => {
-    if (!calendar || linked) return
+    if (linked) return
     let active = true
     void window.yogurt.calendar.day(day, 'link-event').catch(() => ({ status: 'error' as const, events: [] })).then(value => {
       if (!active) return
@@ -109,7 +107,7 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
       setResult(value)
     })
     return () => { active = false }
-  }, [calendar, linked, day, revision])
+  }, [linked, day, revision])
   const browse = (nextDay: number) => {
     setResult(days.current.get(new Date(nextDay).toDateString()))
     setDay(nextDay)
@@ -118,16 +116,16 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
     if (!picking) browse(m.eventStartedAt ?? m.startedAt)
   }, [picking, m.eventStartedAt, m.startedAt])
   useEffect(() => {
-    if (!calendar || linked) return
+    if (linked) return
     const refresh = () => setRevision(n => n + 1)
     const off = window.yogurt.calendar.onChange(refresh)
     window.addEventListener('focus', refresh)
     return () => { off(); window.removeEventListener('focus', refresh) }
-  }, [calendar, linked])
+  }, [linked])
   const refresh = () => linked ? refreshLinked() : setRevision(n => n + 1)
   const connect = () => void window.yogurt.calendar.connect().then(refresh, () => linked ? refreshLinked() : setResult({ status: 'error', events: [] }))
   const available = result?.status === 'granted'
-  const browsing = calendar && !linked && (!result || available)
+  const browsing = !linked && (!result || available)
   useEffect(() => {
     if (picking && pickerKeyboard.current && !linked && result && !available) recovery.current?.focus({ preventScroll: true })
   }, [picking, linked, result, available])
@@ -201,10 +199,10 @@ function DateCard({ m, details, event, eventTitle, color, refreshLinked, chip, m
           {url && <div className="agenda-inspector-actions">
             <a className="workspace-button" title={t('Join meeting')} href={url} target="_blank" rel="noreferrer"><span>{t('Join meeting')}</span><ExternalLink size={12} aria-hidden="true" /></a>
           </div>}
-          {result?.status !== 'unsupported' && recoveryAction}
+          {recoveryAction}
         </div>
       </div>}
-      {calendar && !linked && result?.status !== 'unsupported' && !browsing && recoveryAction}
+      {!linked && !browsing && recoveryAction}
       {browsing && <EventPicker keyboard={pickerKeyboard.current} m={m} day={day} result={result} loading={loading} previous={previous} linking={linking} onLinking={setLinking} onLinked={() => requestAnimationFrame(() => (toggle.current ?? heading.current)?.focus({ preventScroll: true }))} />}
     </NoteDateBody>
   </div>

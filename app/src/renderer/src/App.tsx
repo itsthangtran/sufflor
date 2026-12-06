@@ -12,11 +12,10 @@ import { SettingsSidebar } from './components/SettingsSidebar'
 import { Shortcuts } from './components/Shortcuts'
 import { Search } from './components/Search'
 import { Workspace } from './components/Workspace'
-import { command, onMac } from './keys'
 import { TrashToast } from './components/TrashToast'
 import { Trash } from './screens/Trash'
 import { ChatPage } from './screens/ChatPage'
-import { BootScreen, MacLaunch } from './components/BootScreen'
+import { MacLaunch } from './components/BootScreen'
 import { bootHoldMs } from '../../shared/onboarding'
 import { Folder } from './screens/Folder'
 import { AskRecordingWait, watchRecordingWait } from './askAvailability'
@@ -160,10 +159,8 @@ export function App() {
       back()
     }
     const onKey = (e: KeyboardEvent) => {
-      // a Mac's ⌃⌘S is Ctrl+Shift+S on Windows and Linux
-      const mac = onMac()
-      if (e.isComposing || !command(e) || e.altKey || (mac && e.shiftKey) || document.querySelector('dialog:modal, .app-modal[aria-modal="true"]')) return
-      if (mac ? e.ctrlKey : e.shiftKey) {
+      if (e.isComposing || !e.metaKey || e.altKey || e.shiftKey || document.querySelector('dialog:modal, .app-modal[aria-modal="true"]')) return
+      if (e.ctrlKey) {
         if (document.querySelector('[aria-modal="true"]')) return
         const agenda = e.code === 'KeyA' && document.getElementById('home-agenda-toggle')
         if (agenda) {
@@ -229,20 +226,18 @@ export function App() {
     folderSuggestion={suggestedFolder ? { folder: suggestedFolder, dismiss: () => dismissFolderSuggestion(noteId) } : undefined} />
     : chatId !== undefined ? <ChatPage id={chatId} go={go} openSource={openSource} />
     : trash ? <Trash open={open} /> : folderScreen || <Home open={open} openSearch={openSearch} openFolder={(id) => go(`/folder/${id}`)} agendaJump={agendaJump} searching={searching} />
-  const mac = window.yogurt.platform === 'darwin'
   const startupError = !setup && setupFailed
-  const launching = mac && !startupError && (!booted || holding)
-  const boot = mac ? null : <BootScreen />
+  const launching = !startupError && (!booted || holding)
   const starting = !setup || !plan || holding
   const inWorkspace = !starting && ready
   const page = starting
-    ? <><TitleBar />{startupError ? <ReadError testId="setup-read-error" retry={() => setSetupAttempt(n => n + 1)} /> : boot}</>
+    ? <><TitleBar />{startupError && <ReadError testId="setup-read-error" retry={() => setSetupAttempt(n => n + 1)} />}</>
     : ready ? <Workspace route={route} meeting={meeting} folders={folders} go={go} back={settings || history.current.length ? back : undefined} forward={future.current.length ? forward : undefined} search={openSearch} shortcuts={openShortcuts} dismissDialogs={dismissDialogs}
         settingsSidebar={settings && <SettingsSidebar onFilter={setIndexSettings} focus={settingsFocus} go={go} back={back} />}
         collapsed={!settings && sidebarCollapsed} sidebarMotion={!settings && sidebarMotion} toggleSidebar={toggleSidebar}>{screen}</Workspace>
-    : <><TitleBar />{setup.phase === 'checking' && firstRunDone ? boot : <Onboarding state={setup} plan={plan} onDone={() => setPlan({ intro: false, steps: [] })} />}</>
+    : <><TitleBar />{!(setup.phase === 'checking' && firstRunDone) && <Onboarding state={setup} plan={plan} onDone={() => setPlan({ intro: false, steps: [] })} />}</>
   return <AskRecordingWait value={recordingWait}>
-    {mac && <MacLaunch active={launching} />}
+    <MacLaunch active={launching} />
     <div data-testid="app-shell" inert={launching || undefined} className={starting ? 'app-shell flex h-full flex-col bg-bg' : `app-shell h-full text-ink ${ready ? 'bg-transparent' : 'bg-bg'}`}>
       {page}
       {inWorkspace && searching && <Search inSettings={settings} folder={folder} folders={folders} onOpen={open} onNavigate={go} onShortcuts={openShortcuts} onSettingsChange={() => setSettingsRevision((v) => v + 1)} onClose={() => setSearching(false)} sidebarCollapsed={sidebarCollapsed} onToggleSidebar={settings ? undefined : toggleSidebar} />}

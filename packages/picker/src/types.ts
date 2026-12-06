@@ -1,14 +1,10 @@
-export type OS = 'darwin' | 'win32' | 'linux'
-
 export interface Hardware {
-  os: OS
+  os: 'darwin'
   arch: string
   cpuModel: string
   totalRamGB: number
   freeDiskGB: number
-  gpu: { kind: 'unified' | 'discrete' | 'none'; name: string; vramGB: number }
-  /** processor cores (Windows and Linux; a Mac leaves it out) */
-  cores?: number
+  gpu: { kind: 'unified'; name: string; vramGB: 0 }
 }
 
 export interface CatalogBuild {
@@ -35,7 +31,7 @@ export interface CatalogModel {
   lastResort?: boolean
   /** a squeezed build of this other model: offered only where that one doesn't run well */
   squeezedOf?: string
-  /** off a Mac, only where the graphics card holds most of it: on the processor it reads a meeting far too slowly (#32) */
+  /** Legacy catalog metadata; Mac recommendations use unified memory. */
   gpuOnly?: boolean
   /** one-line trade-off shown in the model list, e.g. "Very fast, less capable" */
   description?: string
@@ -53,9 +49,9 @@ export interface CatalogAsr {
   bytes: number
   /** least memory (GB) the Mac needs for this one; the list is ordered best first */
   minMemGB: number
-  /** never on the processor alone: too slow to keep up there (turbo) */
+  /** Legacy catalog metadata for Whisper Turbo. */
   gpuOnly?: boolean
-  /** Windows and Linux only, picked by the speed check when nothing better keeps up; never on a Mac */
+  /** Not a primary Mac speech model; Whisper Base is still used for language detection. */
   lastResort?: boolean
 }
 
@@ -140,8 +136,7 @@ export interface Choice {
   build: CatalogBuild
   contextSize: number
   estTokPerSec: number
-  /** split: what fits on the graphics card runs there, the rest from system memory */
-  device: 'gpu' | 'cpu' | 'split'
+  device: 'gpu'
   /** 0 when there is enough free disk; otherwise GB the user must free */
   needsDiskGB: number
 }

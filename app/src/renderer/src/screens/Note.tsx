@@ -16,7 +16,6 @@ import { Lock, RotateCcw, Trash2, Mic, Pause, Play, X, FileText } from '../compo
 import { attendeeMembership } from '../../../shared/people'
 import type { MeetingView, NoteSaveResult, NoteSide, NoteView, SetupState, WidgetView } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
-import { osWords } from '../keys'
 import { Modal, ModalClose } from '../components/Modal'
 import { NotesModelWait } from '../components/NotesModelWait'
 import { SummaryWaiting } from '../components/SummaryWaiting'
@@ -561,7 +560,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
             {saveStatus !== 'failed' && <>
               <p data-testid="note-save-status" data-state={saveStatus} role="status" className="flex items-center gap-1.5">
                 <Lock size={10} aria-hidden="true" />
-                <span>{saveStatus === 'saving' ? t('Saving…') : osWords({ mac: t('Saved on this Mac'), other: t('Saved on this computer') })}</span>
+                <span>{saveStatus === 'saving' ? t('Saving…') : t('Saved on this Mac')}</span>
               </p>
               <span aria-hidden="true">·</span>
             </>}

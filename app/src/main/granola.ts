@@ -1,24 +1,21 @@
 import { createHash } from 'node:crypto'
 import { lstatSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { posix, win32 } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { t } from '../shared/i18n'
 import { Refusal, type Args } from './mcp/args'
 import { IMPORT_LINES_MAX } from './mcp/importMeeting'
 
-export function granolaUsed(os = process.platform, home = homedir(), env = process.env, now = Date.now()) {
-  const path = os === 'win32' ? win32 : posix
-  const dir = os === 'darwin' ? path.join(home, 'Library/Application Support/Granola')
-    : os === 'win32' && env.APPDATA ? path.join(env.APPDATA, 'Granola') : undefined
-  if (!dir) return false
+export function granolaUsed(home = homedir(), now = Date.now()) {
+  const dir = join(home, 'Library/Application Support/Granola')
   // Only enumerate names and inspect timestamps. Never follow a link or open a data file.
   try {
     if (!lstatSync(dir).isDirectory()) return false
     return readdirSync(dir).some(name => {
       if (name !== 'granola.db' && !/^cache-v.*\.json.*$/.test(name)) return false
       try {
-        const stat = lstatSync(path.join(dir, name))
+        const stat = lstatSync(join(dir, name))
         return stat.isFile() && stat.mtimeMs <= now && stat.mtimeMs >= now - 90 * 86_400_000
       } catch { return false }
     })

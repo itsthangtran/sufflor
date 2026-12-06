@@ -17,34 +17,16 @@ export const models: CatalogModel[] = [
   m('gpt-oss-120b', 9, 9, 63.39, 117, 5.1),
 ]
 
-const hw = (o: Partial<Hardware> & Pick<Hardware, 'gpu' | 'totalRamGB'>): Hardware => ({
-  os: 'darwin', arch: 'arm64', cpuModel: 'Apple M1', freeDiskGB: 500, ...o,
+const hw = (cpuModel: string, totalRamGB: number): Hardware => ({
+  os: 'darwin', arch: 'arm64', cpuModel, freeDiskGB: 500, totalRamGB, gpu: { kind: 'unified', name: cpuModel, vramGB: 0 },
 })
 
 export const machines = {
-  winLaptop8: hw({ os: 'win32', arch: 'x64', cpuModel: 'Intel Core i5-1135G7', totalRamGB: 8, gpu: { kind: 'none', name: '', vramGB: 0 } }),
-  linux3060: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 5 5600X', totalRamGB: 16, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 3060', vramGB: 12 } }),
-  // an 8 GB Mac reports 8.6 GB, a 16 GB Mac about 17.2 GB (bytes / 1e9)
-  mac8: hw({ cpuModel: 'Apple M1', totalRamGB: 8.6, gpu: { kind: 'unified', name: 'Apple M1', vramGB: 6 } }),
-  // a 16 GB Mac reports about 17.2 GB (bytes / 1e9)
-  m3air16: hw({ cpuModel: 'Apple M3', totalRamGB: 17.2, gpu: { kind: 'unified', name: 'Apple M3', vramGB: 12 } }),
-  m1_16: hw({ cpuModel: 'Apple M1', totalRamGB: 16, gpu: { kind: 'unified', name: 'Apple M1', vramGB: 12 } }),
-  // a 24 GB Mac reports about 25.8 GB
-  m4pro24: hw({ cpuModel: 'Apple M4 Pro', totalRamGB: 25.8, gpu: { kind: 'unified', name: 'Apple M4 Pro', vramGB: 18 } }),
-  m1max32: hw({ cpuModel: 'Apple M1 Max', totalRamGB: 32, gpu: { kind: 'unified', name: 'Apple M1 Max', vramGB: 24 } }),
-  m4max128: hw({ cpuModel: 'Apple M4 Max', totalRamGB: 128, gpu: { kind: 'unified', name: 'Apple M4 Max', vramGB: 96 } }),
-  cpu32: hw({ os: 'linux', arch: 'x64', cpuModel: 'Intel Core i7-12700', totalRamGB: 32, gpu: { kind: 'none', name: '', vramGB: 0 } }),
-  rtx4060_16: hw({ os: 'win32', arch: 'x64', cpuModel: 'Intel Core i5-13400F', totalRamGB: 16, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 4060', vramGB: 8 } }),
-  rtx3060_32: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 5 5600X', totalRamGB: 32, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 3060', vramGB: 12 } }),
-  rtx4090_64: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 9 7950X', totalRamGB: 64, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 4090', vramGB: 24 } }),
-  rtx5090_64: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 9 9950X', totalRamGB: 64, gpu: { kind: 'discrete', name: 'NVIDIA GeForce RTX 5090', vramGB: 32 } }),
-  // 31 GiB of memory reports about 33.3 GB: the 26B just fits there (#32)
-  cpu33: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 7 5800XT', totalRamGB: 33.3, gpu: { kind: 'none', name: '', vramGB: 0 } }),
-  gtx1650_33: hw({ os: 'linux', arch: 'x64', cpuModel: 'AMD Ryzen 7 5700X', totalRamGB: 33.3, gpu: { kind: 'discrete', name: 'NVIDIA GeForce GTX 1650', vramGB: 4 } }),
-  win1650_33: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 7 5700X', totalRamGB: 33.3, gpu: { kind: 'discrete', name: 'NVIDIA GeForce GTX 1650', vramGB: 4 } }),
-  // a Reddit report: Ryzen 7 7735U (8 cores, 16 threads), Radeon 680M built in, 32 GB, Windows 11. The notes engine
-  // sees the 680M through Vulkan sharing the memory (unified), or sees nothing usable (none)
-  ryzen680m: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 7 7735U with Radeon Graphics', totalRamGB: 33.4, gpu: { kind: 'unified', name: 'AMD Radeon(TM) Graphics', vramGB: 2 }, cores: 16 }),
-  ryzen7735u: hw({ os: 'win32', arch: 'x64', cpuModel: 'AMD Ryzen 7 7735U with Radeon Graphics', totalRamGB: 33.4, gpu: { kind: 'none', name: '', vramGB: 0 }, cores: 16 }),
-  tiny4: hw({ os: 'win32', arch: 'x64', cpuModel: 'Intel Celeron', totalRamGB: 4, gpu: { kind: 'none', name: '', vramGB: 0 } }),
+  // An 8, 16 or 24 GB Mac reports about 8.6, 17.2 or 25.8 GB (bytes / 1e9).
+  mac8: hw('Apple M1', 8.6),
+  m3air16: hw('Apple M3', 17.2),
+  m1_16: hw('Apple M1', 16),
+  m4pro24: hw('Apple M4 Pro', 25.8),
+  m1max32: hw('Apple M1 Max', 32),
+  m4max128: hw('Apple M4 Max', 128),
 }

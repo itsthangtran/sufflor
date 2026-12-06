@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { bootHoldMs, BOOT, firstRunPlan, isEssential, missing, nudge, screensOf, viaSystemSettings } from '../src/shared/onboarding'
-import { capabilities, supportedKinds } from '../src/shared/platform'
 import type { PermissionStatus } from '../src/shared/types'
 
 const all = (a: PermissionStatus[keyof PermissionStatus]): PermissionStatus => ({ mic: a, systemAudio: a, calendar: a, notifications: a, accessibility: a })
@@ -102,46 +101,5 @@ describe('the launch screen', () => {
     expect(bootHoldMs(BOOT.showAfterMs)).toBe(BOOT.minShownMs)
     expect(bootHoldMs(BOOT.showAfterMs + 200)).toBe(BOOT.minShownMs - 200)
     expect(bootHoldMs(BOOT.showAfterMs + BOOT.minShownMs + 500)).toBe(0)
-  })
-})
-
-describe('a computer without a calendar (Windows)', () => {
-  const kinds = supportedKinds(capabilities('win32'))
-  it('the first run never asks for it, nor for names from calls (UI Automation needs no permission, so it reads as on)', () => {
-    const plan = firstRunPlan({ ask: true, welcomed: false, introSeen: false, status: { ...all('unknown'), accessibility: 'granted' }, kinds })
-    expect(screensOf(plan.steps).map((s) => s.id)).toEqual(['record', 'notifications'])
-  })
-  it('Finish setup leaves it out of the list', () => {
-    const st: PermissionStatus = { ...all('granted'), calendar: 'unknown' }
-    expect(missing(st, kinds)).toEqual([])
-    expect(nudge(st, [], kinds)).toEqual([])
-  })
-  it('a Mac is unchanged: its own list is the default', () => {
-    const st: PermissionStatus = { ...all('granted'), accessibility: 'unknown' }
-    expect(missing(st, supportedKinds(capabilities('darwin'))).map((m) => m.kind)).toEqual(['accessibility'])
-    expect(missing(st, supportedKinds(capabilities('darwin')))).toEqual(missing(st))
-  })
-})
-
-describe('a Linux computer with names from calls', () => {
-  const kinds = supportedKinds(capabilities('linux'))
-  it('asks for Accessibility too, and Finish setup completes once it is on', () => {
-    const plan = firstRunPlan({ ask: true, welcomed: false, introSeen: false, status: all('unknown'), kinds })
-    expect(screensOf(plan.steps).map((s) => s.id)).toEqual(['record', 'notifications', 'accessibility'])
-    // AT-SPI asks nothing, so the permission reads granted without a prompt
-    expect(missing({ ...all('granted'), calendar: 'unknown' }, kinds)).toEqual([])
-  })
-})
-
-
-describe('the first run on Windows and Linux: a calendar link step, the same form as Settings', () => {
-  const kinds = ['mic', 'systemAudio', 'notifications', 'accessibility'] as const
-  it('asks for a calendar link when none is connected, as the calendar screen', () => {
-    const plan = firstRunPlan({ ask: true, welcomed: false, introSeen: true, status: { ...all('granted'), calendar: 'unknown' }, kinds, calendarLink: { linked: false } })
-    expect(screensOf(plan.steps).map((s) => s.id)).toEqual(['calendar'])
-  })
-  it('a connected link (or a Mac, which asks for its own calendar) adds no link step', () => {
-    expect(firstRunPlan({ ask: true, welcomed: false, introSeen: true, status: all('granted'), kinds, calendarLink: { linked: true } }).steps).toEqual([])
-    expect(screensOf(firstRunPlan({ ask: true, welcomed: false, introSeen: true, status: { ...all('granted'), calendar: 'unknown' } }).steps).map((s) => s.id)).toEqual(['calendar'])
   })
 })

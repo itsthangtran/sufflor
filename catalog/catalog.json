@@ -253,7 +253,7 @@
     "id": "parakeet-server",
     "tag": "v1.9.5",
     "bundled": true,
-    "note": "Built by app/scripts/native.sh and whisper-build.mjs from app/native/parakeet-server inside whisper.cpp at the commit under whisperCpp (its own parakeet.h), and shipped inside the app"
+    "note": "Built by app/scripts/native.sh from app/native/parakeet-server inside whisper.cpp at the commit under whisperCpp (its own parakeet.h), and shipped inside the app"
   },
   "embedding": {
     "id": "embeddinggemma-300m-q8_0",

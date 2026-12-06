@@ -23,18 +23,9 @@ export function updateCheckDue(o: { now: number; last: number | undefined; jitte
   return last < today && o.now >= today + Math.min(Math.max(o.jitterMs, 0), HOUR_MS - 1)
 }
 
-/**
- * Installed copies update themselves from GitHub Releases (latest-mac.yml, latest.yml for the Windows installer,
- * latest-linux.yml). Not while developing, testing, or on a separate profile; on Linux only the AppImage can replace itself.
- * Never in a legacy preview build: it was never released, so there is nothing to look for.
- */
-export function updatesOn(o: { packaged: boolean; fake: boolean; profile: boolean; feed: boolean; platform?: string; appImage?: boolean; preview?: boolean }): boolean {
-  return o.packaged && !o.fake && !o.profile && o.feed && !o.preview && (o.platform !== 'linux' || !!o.appImage)
-}
-
-/** Legacy local preview packages mark themselves in the bundled package.json. */
-export const isPreviewBuild = (packageJson: string): boolean => {
-  try { return JSON.parse(packageJson).yogurtPreview === true } catch { return false }
+/** Installed copies update from the Mac release feed, not in development, tests, or a separate profile. */
+export function updatesOn(o: { packaged: boolean; fake: boolean; profile: boolean; feed: boolean }): boolean {
+  return o.packaged && !o.fake && !o.profile && o.feed
 }
 
 let updater: AppUpdater | undefined

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { openStore, type Store } from '../src/main/store'
 import { BACKUP_FORMAT, carriedTables, checkManifest, exportBackup, importBackup, meetingTables, mergeBackup } from '../src/main/backup'
 import { Library } from '../src/main/library/store'
-import { pack, packPortable, unpack, unpackPortable } from '../src/main/zip'
+import { pack, unpack, unpackPortable } from '../src/main/zip'
 
 vi.mock('../src/main/zip', async (original) => {
   const actual = await original<typeof import('../src/main/zip')>()
@@ -312,18 +312,14 @@ describe('backup file', { timeout: 60_000 }, () => {
     expect(await importBackup({ db: b.db, meetingsDir: bDir, zip: out })).toEqual({ ok: true, added: 0, skipped: 1 })
   })
 
-  // a Mac zips with ditto and Windows and Linux with packPortable: each restores the other's, Opus and AAC recordings alike
-  it.each([
-    ['made on Windows or Linux', () => vi.mocked(pack).mockImplementationOnce(packPortable)],
-    ['made on a Mac, restored on Windows or Linux', () => vi.mocked(unpack).mockImplementationOnce(unpackPortable)],
-  ])('restores a backup %s, with every recording', async (_where, cross) => {
+  it('restores an archive with legacy Opus recordings through the portable reader', async () => {
     const a = fresh(), aDir = tmp()
     const m = fill(a, 'Équipe 会議', 'budget')
     mkdirSync(join(aDir, m.id), { recursive: true })
     writeFileSync(join(aDir, m.id, 'me.ogg'), 'opus voice')
     writeFileSync(join(aDir, m.id, 'them.1.ogg'), 'opus part')
     writeFileSync(join(aDir, m.id, 'them.m4a'), 'aac voice')
-    cross()
+    vi.mocked(unpack).mockImplementationOnce(unpackPortable)
     const out = join(tmp(), 'Sufflor backup.zip')
     await exportBackup({ db: a.db, meetingsDir: aDir, out, appVersion: '1', now: 1 })
     const b = fresh(), bDir = tmp()

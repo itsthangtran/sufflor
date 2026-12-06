@@ -14,7 +14,7 @@ const handlers = new Map<string, (event: unknown, arg?: unknown) => unknown>()
 vi.mock('electron', () => ({
   shell: { openExternal:vi.fn() },
   ipcMain: { handle: (name: string, fn: (e: unknown, a: unknown) => unknown) => handlers.set(name, fn) },
-  safeStorage: { isEncryptionAvailable: vi.fn(() => true), getSelectedStorageBackend: () => 'gnome_libsecret',
+  safeStorage: { isEncryptionAvailable: vi.fn(() => true),
     encryptString: vi.fn(() => Buffer.from('sealed test value')), decryptString: vi.fn(() => 'fictional-key') },
 }))
 vi.mock('../src/main/granolaOAuth', async original => ({

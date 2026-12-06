@@ -49,9 +49,9 @@ async function rig(smallMac: boolean, parakeet = false) {
   const onStop: typeof onMeetingStop = fn => { const dispose = onMeetingStop(fn); off.push(dispose); return dispose }
   onStart(() => queue.recordingChanged()); onStop(() => queue.recordingChanged())
   const urls = vi.fn(async (_model: string) => 'http://speech.test')
-  const server = (path: string) => ({ url: () => urls(path), resetBudget() {}, gpuAgain: () => false,
-    timeoutMs: () => 30_000, timed() {}, stop: async () => {}, kill() {},
-  }) as unknown as WhisperServer
+  const server = (path: string): WhisperServer => ({ url: () => urls(path), resetBudget() {},
+    wedged: () => urls(path), alive: async () => true, stop: async () => {}, kill() {}, running: true, launches: 1,
+  })
   off.push(hookTranscription({ store, modelPath: () => '/whisper', beforeLoad: () => queue.beforeSpeech(),
     parakeet: () => parakeet ? { model: '/parakeet', lid: '/lid' } : undefined, spoken: () => parakeet ? 'multi' : 'en',
     send: () => {}, warn: () => {}, holdMs: 0, onStart, onStop, server,

@@ -12,7 +12,7 @@ it('requires a recent matching data file and accepts the exact 90-day boundary',
   const home = mkdtempSync(join(tmpdir(), 'yogurt-used-test-'))
   const dir = join(home, 'Library', 'Application Support', 'Granola')
   const now = Date.UTC(2026, 10, 10)
-  const used = () => granolaUsed('darwin', home, {}, now)
+  const used = () => granolaUsed(home, now)
   const touch = (name: string, age: number) => {
     const file = join(dir, name), at = new Date(now - age * 86_400_000)
     writeFileSync(file, ''); utimesSync(file, at, at)
@@ -26,8 +26,6 @@ it('requires a recent matching data file and accepts the exact 90-day boundary',
     expect(used()).toBe(true)
     touch('cache-v6.json.enc', 91); touch('granola.db', 0)
     expect(used()).toBe(true)
-    expect(granolaUsed('win32', home, {}, now)).toBe(false)
-    expect(granolaUsed('linux', home, {}, now)).toBe(false)
   } finally { rmSync(home, { recursive: true, force: true }) }
 })
 

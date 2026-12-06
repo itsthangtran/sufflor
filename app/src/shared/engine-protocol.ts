@@ -5,16 +5,11 @@ export const MIN_CONTEXT = 8192
 /** Explicit cancellation releases native work; scheduling pauses may keep the loaded context. */
 export const CANCEL_MODEL = Symbol('Cancel model')
 
-/** the graphics card ran out of its own memory (Vulkan or CUDA), as a load or the first words computed on it (#165) */
-export const outOfGraphicsMemory = (message: string): boolean =>
-  /ErrorOutOfDeviceMemory|VK_ERROR_OUT_OF_DEVICE_MEMORY|CUDA error: out of memory|cudaMalloc failed: out of memory/i.test(message)
-
 export type EngineMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
 export type EngineRequest =
   /** contextSize: the most worth having; the worker takes what memory allows down to minContext */
-  /** gpuLayers: the most layers on the graphics card (it ran out of memory with more, #165); 0: the processor alone */
-  | { id: number; type: 'load'; modelPath: string; contextSize: number; minContext: number; gpuLayers?: number }
+  | { id: number; type: 'load'; modelPath: string; contextSize: number; minContext: number }
   | { id: number; type: 'unload' }
   | { id: number; type: 'agent'; request: import('../main/library/agent').AgentRequest }
   /** tokens in each text, by the loaded model's tokenizer */
@@ -27,7 +22,7 @@ export type EngineRequest =
   | { id: number; type: 'embed'; modelPath: string; texts: string[] }
   | { id: number; type: 'unload-embed' }
   | { id: number; type: 'abort'; targetId: number }
-  /** Windows and Linux: which graphics the engine can use, before a model is picked (a Mac never asks) */
+  /** Report the worker's graphics backend and memory for the model smoke test. */
   | { id: number; type: 'probe' }
 
 export type EngineEvent =

@@ -26,7 +26,7 @@ const windowOf = async (app: ElectronApplication, hash: string): Promise<Page> =
 }
 
 test('recording on a small Mac leaves Ask readable and explains when typing resumes', async () => {
-  const { app, page } = await launch({ YOGURT_FAKE_PLATFORM: 'darwin', YOGURT_FAKE_SMALL_MAC: '1' })
+  const { app, page } = await launch({ YOGURT_FAKE_SMALL_MAC: '1' })
   try {
     await page.getByTestId('new-note').click()
     await expect(page.getByTestId('note-state')).toHaveAttribute('data-state', 'recording')

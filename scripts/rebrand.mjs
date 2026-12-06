@@ -26,8 +26,6 @@ export const RULES = [
 export const FILE_RULES = {
   // the pinned UUID is hashed from the literal 'so.yogurt.app'
   'app/test/macUuid.test.ts': [[/io\.github\.itsthangtran\.sufflor(?!\.)/g, 'so.yogurt.app']],
-  // the brand name changes where 'Sufflor needs a Mac…' sorts among the keys
-  'app/test/osWords.test.ts': [[/\.toEqual\(MAC\)/g, '.toEqual([...MAC].sort())']],
   // the release feed, the updater cache dir (from the package name) and the copyright
   'app/electron-builder.yml': [
     [/^(\s*)owner: FrigadeHQ$/m, '$1owner: itsthangtran'],

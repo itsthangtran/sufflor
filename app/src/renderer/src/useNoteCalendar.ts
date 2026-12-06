@@ -28,7 +28,7 @@ export function useNoteCalendar(m: Meeting) {
   const refresh = useCallback(() => setRevision(n => n + 1), [])
   const at = m.eventStartedAt ?? m.startedAt
   const key = `${m.id}/${m.eventId}/${at}`
-  const enabled = window.yogurt.capabilities.calendar && !!m.eventId
+  const enabled = !!m.eventId
   useEffect(() => {
     if (!enabled) return
     let active = true

@@ -25,13 +25,9 @@ const notFound = () => new Response(null, { status: 404 })
 
 export type AudioExt = 'm4a' | 'ogg' | 'wav'
 const TYPES: Record<AudioExt, string> = { m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav' }
-/**
- * The files a meeting's tracks may be, in the order looked for: a Mac records m4a (HE-AAC), Windows and Linux Ogg Opus.
- * Each also plays the other's, so a backup from another computer plays. Fake mode writes wav stand-ins.
- */
-export function audioExts(platform: string, fake: boolean): AudioExt[] {
-  if (fake) return ['wav']
-  return platform === 'darwin' ? ['m4a', 'ogg', 'wav'] : ['ogg', 'm4a', 'wav']
+/** Prefer Mac recordings, while retaining the formats in existing backups. Fake capture writes WAV. */
+export function audioExts(fake: boolean): AudioExt[] {
+  return fake ? ['wav'] : ['m4a', 'ogg', 'wav']
 }
 /** The file of one track in a meeting's folder: the first of these kinds that exists */
 export function trackFile(dir: string, track: string, exts: readonly AudioExt[]): string | null {
