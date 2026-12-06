@@ -817,6 +817,12 @@ test('hover groups speaker runs and keeps live words stable through updates and 
     const preview = await windowOf(app, '#widget')
     await expect(preview.getByTestId('widget-preview')).toBeVisible()
     await expect(preview.getByTestId('widget-preview-loading')).toHaveCount(0)
+    // the fixture audio is transcribed as it plays (about 15 s): a line it adds before Alex's turn re-keys that turn
+    // (transcriptRowKey) and remounts it, live words included, so let it finish first
+    const log = preview.getByTestId('widget-preview-text')
+    await expect(log).toContainText('Friday.', { timeout: 30_000 })
+    await expect(log).toContainText('notes?', { timeout: 30_000 })
+    await expect(preview.getByTestId('transcript-partial')).toHaveCount(0)
     const id = await page.evaluate(() => window.yogurt.widget.state().then(v => v!.meetingId))
     const send = (channel: string, value: object) => app.evaluate(({ BrowserWindow }, { channel, value, id }) => {
       BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('#widget'))!.webContents.send(channel, { meetingId: id, ...value })
@@ -848,7 +854,6 @@ test('hover groups speaker runs and keeps live words stable through updates and 
       text: i % 2 ? 'I can send the draft this afternoon, then we can review it together.' : 'That works. Let us keep the scope clear and check in tomorrow.',
     })
     await expect(w.getByTestId('widget')).toHaveCSS('height', '390px')
-    const log = preview.getByTestId('widget-preview-text')
     await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2)
     await preview.screenshot({ path: testInfo.outputPath('conversation-tall.png') })
     await log.evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
