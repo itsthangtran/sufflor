@@ -30,6 +30,11 @@ it('shows the rating as pressed', () => {
   expect(render({ rating: 'useful' })).toMatch(/<button(?=[^>]*data-testid="agent-rate-useful")(?=[^>]*aria-pressed="true")[^>]*>/)
 })
 
+it('shows negative answer latency as zero and rounds positive latency to seconds', () => {
+  expect(render({ latencyMs: -1500 })).toContain('answered in 0 s')
+  expect(render({ latencyMs: 1500 })).toContain('answered in 2 s')
+})
+
 it('shows a checking card with its holding line and no rating', () => {
   const html = render({ stage: 'checking', say: 'Let me check the slicer code.', grounded: false })
   expect(html).toContain('data-stage="checking"')

@@ -29,7 +29,7 @@ export function AgentCard({ card, onRate, onOpen }: { card: Card; onRate: (ratin
       <header className="flex items-baseline gap-2">
         <time className="text-[11px] text-muted tabular-nums">{new Date(card.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
         <h3 data-testid="agent-card-topic" className="text-[13px] font-semibold">{card.topic}</h3>
-        {stage === 'answered' && <span className="text-[11px] text-muted tabular-nums">{`answered in ${Math.round(card.latencyMs / 1000)} s`}</span>}
+        {stage === 'answered' && <span className="text-[11px] text-muted tabular-nums">{`answered in ${Math.max(0, Math.round(card.latencyMs / 1000))} s`}</span>}
         {stage === 'checking' && <span data-testid="agent-card-checking" className="agent-card-checking text-[11px]">Checking the code…</span>}
         {stage === 'partial' && <span data-testid="agent-card-partial" className="agent-card-checking text-[11px]">Partial answer, still checking</span>}
         {stage === 'unanswered' && <span data-testid="agent-card-unanswered" className="text-[11px] text-muted">No answer found</span>}
