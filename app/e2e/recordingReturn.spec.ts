@@ -109,9 +109,14 @@ test('the header recorder returns from every other page and follows pause, renam
     await go('/settings')
     await expect(link).not.toHaveAttribute('data-paused', 'true')
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    const still = await meterHeights(link.getByTestId('recording-return-wave'))
+    const heights = () => meterHeights(link.getByTestId('recording-return-wave'))
+    let still: number[] = []
+    await expect.poll(async () => {
+      still = await heights()
+      return still.map(Math.round)
+    }).toEqual([8, 10, 12, 10, 8])
     await page.waitForTimeout(200)
-    expect(await meterHeights(link.getByTestId('recording-return-wave'))).toEqual(still)
+    expect(await heights()).toEqual(still)
     expect(await link.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
     await page.evaluate((id) => window.yogurt.meetings.stop(id), id)
     await expect(link).toHaveCount(0)
