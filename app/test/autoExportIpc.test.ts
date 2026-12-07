@@ -58,6 +58,13 @@ it('Change moves to the new folder; cancelling keeps the old one', async () => {
   expect(await call<State>('auto-export:choose')).toMatchObject({ on: true, folder: join(root, 'B'), offerEarlier: true })
 })
 
+it('reselecting the active folder keeps the earlier-meetings decision', async () => {
+  picked.path = join(root, 'Vault'); mkdirSync(picked.path)
+  await call('auto-export:set', true)
+  await call('auto-export:earlier', false)
+  expect(await call<State>('auto-export:choose')).toMatchObject({ on: true, folder: picked.path, offerEarlier: false })
+})
+
 it('recordings stay out of the folder until asked for; turning that on offers earlier meetings again', async () => {
   picked.path = join(root, 'Vault'); mkdirSync(picked.path)
   await call('auto-export:set', true)

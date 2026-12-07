@@ -93,7 +93,7 @@ export class Debounce {
 }
 
 type Entry = { name: string; stem: string; hash: string; audio?: AudioCopies }
-type Index = { folder?: string; cursor: number; files: Record<string, Entry> }
+type Index = { folder?: string; cursor: number; files: Record<string, Entry>; pending: Set<string> }
 export type AutoExportStatus = { failed: boolean }
 
 const ENTITIES = new Set(['meeting', 'notes', 'segments'])
@@ -115,9 +115,8 @@ export function createAutoExporter(d: {
   status?: (s: AutoExportStatus) => void
 }) {
   const now = d.now ?? Date.now
-  const debounce = new Debounce(d.quietMs ?? 4000, d.maxWaitMs ?? 60_000)
-  /** recording, or notes being written: looked at again each tick */
-  const waiting = new Set<string>()
+  const makeDebounce = () => new Debounce(d.quietMs ?? 4000, d.maxWaitMs ?? 60_000)
+  let debounce = makeDebounce()
   /** the folder failed: tried again on the next change */
   const retry = new Set<string>()
   let failed = false
@@ -126,13 +125,17 @@ export function createAutoExporter(d: {
   const load = (): Index => {
     try {
       const j = JSON.parse(readFileSync(d.indexFile, 'utf8'))
-      return { folder: typeof j.folder === 'string' ? j.folder : undefined, cursor: Number(j.cursor) || 0, files: j.files && typeof j.files === 'object' ? j.files : {} }
-    } catch { return { cursor: 0, files: {} } }
+      return { folder: typeof j.folder === 'string' ? j.folder : undefined, cursor: Number(j.cursor) || 0, files: j.files && typeof j.files === 'object' ? j.files : {},
+        pending: new Set(Array.isArray(j.pending) ? j.pending.filter((id: unknown) => typeof id === 'string') : []) }
+    } catch { return { cursor: 0, files: {}, pending: new Set() } }
   }
   let index = load()
+  // Work left by the previous process is ready to try; busy notes still wait.
+  const waiting = new Set(index.pending)
+  const clearQueue = () => { index.pending.clear(); waiting.clear(); retry.clear(); debounce = makeDebounce() }
   const save = () => {
     const tmp = `${d.indexFile}.${randomUUID()}.tmp`
-    writeFileSync(tmp, JSON.stringify(index))
+    writeFileSync(tmp, JSON.stringify({ ...index, pending: [...index.pending] }))
     renameSync(tmp, d.indexFile)
   }
   // Existing cursors refer to this change log under its original on-disk name.
@@ -143,7 +146,7 @@ export function createAutoExporter(d: {
   }
   /** a new folder starts with no files of ours */
   const forFolder = (folder: string) => {
-    if (index.folder !== folder) { index = { folder, cursor: index.cursor, files: {} }; save() }
+    if (index.folder !== folder) { clearQueue(); index = { ...index, folder, files: {} }; save() }
   }
 
   /** whose file this is: undefined when there is none, null when it isn't one of ours (or can't be read) */
@@ -202,9 +205,9 @@ export function createAutoExporter(d: {
   /** false: not ready yet (or gone); throws when the folder can't be written */
   async function write(folder: string, id: string): Promise<boolean> {
     const m = d.store.meeting(id)
+    waiting.delete(id)
     if (!m || m.trashedAt != null || m.state === 'prepared') return false
     if (m.state === 'recording' || d.busy(id)) { waiting.add(id); return false }
-    waiting.delete(id)
     if (!(await stat(folder)).isDirectory()) throw new Error('not a folder')
     const stem = exportStem(m.title, m.startedAt)
     const was = index.files[id]
@@ -231,19 +234,24 @@ export function createAutoExporter(d: {
 
   async function run(folder: string, ids: string[], progress?: (done: number, total: number) => void) {
     let saved = 0
+    let completed = false, failed = false
     for (const [i, id] of ids.entries()) {
       try {
         const wrote = await write(folder, id)
         retry.delete(id)
-        if (wrote) { saved++; setFailed(false) }
+        if (!waiting.has(id) && index.pending.delete(id)) completed = true
+        if (wrote) saved++
       } catch (e) {
         for (const rest of ids.slice(i)) retry.add(rest)
         setFailed(true, e)
-        return { saved, failed: true }
+        failed = true
+        break
       }
       progress?.(i + 1, ids.length)
     }
-    return { saved, failed: false }
+    if (completed) save()
+    if (!failed && !retry.size) setFailed(false)
+    return { saved, failed }
   }
 
   const serial = <T>(f: () => Promise<T>): Promise<T> => {
@@ -259,7 +267,7 @@ export function createAutoExporter(d: {
       if (!folder) return
       forFolder(folder)
       index.cursor = head()
-      waiting.clear(); retry.clear()
+      clearQueue()
       save()
       setFailed(false)
     },
@@ -274,7 +282,13 @@ export function createAutoExporter(d: {
       let moved = false
       if (top > index.cursor) {
         const rows = d.store.db.prepare('SELECT entity, entity_id FROM companion_changes WHERE seq > ? AND seq <= ?').all(index.cursor, top)
-        for (const r of rows) if (ENTITIES.has(String(r.entity))) { debounce.touch(String(r.entity_id), now()); moved = true }
+        for (const r of rows) if (ENTITIES.has(String(r.entity))) {
+          const id = String(r.entity_id)
+          debounce.touch(id, now())
+          index.pending.add(id)
+          moved = true
+        }
+        // Once the cursor advances, only the pending list can recover an unwritten change.
         index.cursor = top
         save()
       }
