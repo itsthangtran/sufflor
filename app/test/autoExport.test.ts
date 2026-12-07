@@ -245,6 +245,75 @@ describe('createAutoExporter', () => {
     expect(cursor()).toBe(head())
   })
 
+  it('replays a debounced edit after the saved cursor has already advanced', async () => {
+    const m = add('Standup')
+    const x = make(); x.start()
+    await x.saveEarlier()
+    const file = join(folder, files()[0]), indexFile = join(root, 'auto-export.json')
+    const cursor = () => JSON.parse(readFileSync(indexFile, 'utf8')).cursor
+    const before = cursor()
+    store.setNotes(m.id, { mine: 'Queued before quit' })
+    await x.tick()
+    expect(cursor()).toBeGreaterThan(before)
+    expect(readFileSync(file, 'utf8')).not.toContain('Queued before quit')
+
+    await settle(make())
+    expect(readFileSync(file, 'utf8')).toContain('Queued before quit')
+    expect(files()).toEqual(['2026-03-07 0905 Standup.md'])
+  })
+
+  it('keeps busy and failed writes pending across restarts without another change', async () => {
+    const x = make(); x.start()
+    const m = add('Busy')
+    busy.add(m.id)
+    await settle(x)
+    expect(files()).toEqual([])
+
+    const reopened = make()
+    rmSync(folder, { recursive: true })
+    busy.delete(m.id)
+    await settle(reopened)
+    expect(reopened.status().failed).toBe(true)
+    mkdirSync(folder)
+
+    await settle(make())
+    expect(files()).toEqual(['2026-03-07 0905 Busy.md'])
+  })
+
+  it.each(['written', 'trashed'])('keeps the warning until the failed export is %s', async (resolution) => {
+    const x = make(); x.start()
+    const first = add('First'), second = add('Second'); await x.tick()
+    const reopened = make()
+    rmSync(folder, { recursive: true })
+    await reopened.tick()
+    mkdirSync(folder)
+
+    await reopened.tick()
+    expect(files()).toHaveLength(1)
+    expect(reopened.status().failed).toBe(true)
+
+    if (resolution === 'trashed') {
+      const unwritten = files()[0].endsWith(' First.md') ? second : first
+      store.trashMeeting(unwritten.id)
+      await settle(reopened)
+      expect(files()).toHaveLength(1)
+    } else {
+      add('Third'); await settle(reopened)
+      expect(files()).toHaveLength(3)
+    }
+    expect(reopened.status().failed).toBe(false)
+  })
+
+  it('does not carry a queued export to a newly chosen folder', async () => {
+    const x = make(); x.start()
+    add('Old folder only'); await x.tick()
+    folder = join(root, 'New folder'); mkdirSync(folder)
+    x.start()
+    await settle(x)
+    await settle(make())
+    expect(files()).toEqual([])
+  })
+
   it('waits for a recording to end and for notes being written', async () => {
     const x = make(); x.start()
     const m = add('Call', { state: 'recording', endedAt: null })

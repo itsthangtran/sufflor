@@ -32,7 +32,13 @@ export function hookAutoExport(d: { settingsFile: string; indexFile: string; sto
   /** the folder whose offer got "Not now" since Sufflor started: turning recordings on doesn't ask again */
   let notNow: string | undefined
   // each time it's turned on or moved, earlier meetings are offered once
-  const use = (folder: string) => { notNow = undefined; updateSettings(d.settingsFile, { autoExport: true, autoExportFolder: folder, autoExportAsked: undefined }); exporter.start() }
+  const use = (folder: string) => {
+    const current = settings()
+    if (current.autoExport && current.autoExportFolder === folder) return
+    notNow = undefined
+    updateSettings(d.settingsFile, { autoExport: true, autoExportFolder: folder, autoExportAsked: undefined })
+    exporter.start()
+  }
 
   ipcMain.handle('auto-export:get', state)
   // turning on without a folder asks for one first; cancelling leaves it off
