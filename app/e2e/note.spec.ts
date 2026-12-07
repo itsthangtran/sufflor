@@ -42,7 +42,8 @@ const notesOf = (page: Page, id: string) => page.evaluate((id) => window.yogurt.
 const heard = (page: Page, id: string) => expect.poll(async () => (await page.evaluate((id) => window.yogurt.transcript.get(id), id)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
 
 test('Stop ends recording when its metadata cannot save, and Retry saves without stopping twice', async () => {
-  const { app, page, userData } = await launch()
+  // Exercise the save and generation paths without depending on simulated model latency.
+  const { app, page, userData } = await launch({ YOGURT_FAKE_LLM_MS: '1' })
   const db = new DatabaseSync(join(userData, 'yogurt.db'), { timeout: 5000 })
   try {
     const id = await record(app, page)
