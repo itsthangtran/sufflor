@@ -1,8 +1,36 @@
 import { openFromCorner } from './cornerNavigation'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// Electron exposes removal, but not a public way to retrieve an existing invoke handler.
+type IpcMainWithHandlers = Electron.IpcMain & { _invokeHandlers: Map<string, Parameters<Electron.IpcMain['handle']>[1]> }
+
+async function holdAskLoad(app: ElectronApplication) {
+  const releaseAskLoad = 'test:sidebar-release-ask-load'
+  await app.evaluate(({ ipcMain }, releaseEvent) => {
+    const channel = 'conversations:get'
+    const internal = ipcMain as IpcMainWithHandlers
+    const original = internal._invokeHandlers.get(channel)
+    if (!original) throw new Error(`Missing handler for ${channel}`)
+    const { once } = process.getBuiltinModule('node:events')
+    let gate: Promise<void> | undefined
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => {
+      gate ??= once(ipcMain, releaseEvent).then(() => {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, original)
+      })
+      await gate
+      return original(...args)
+    })
+  }, releaseAskLoad)
+  return {
+    waitForRequest: () => expect.poll(() => app.evaluate(({ ipcMain }, event) => ipcMain.listenerCount(event), releaseAskLoad)).toBe(1),
+    release: () => app.evaluate(({ ipcMain }, event) => { ipcMain.emit(event) }, releaseAskLoad),
+  }
+}
 
 test('the hidden sidebar peeks over a full-width page and keeps folder actions available, including at narrow widths', async () => {
   const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
@@ -50,10 +78,19 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     await expect(page.getByTestId('nav-trash')).toHaveCount(0)
     await expect(page.getByTestId('settings-open')).toHaveCount(0)
     await expect(page.getByTestId('nav-chat')).toHaveAccessibleName('Ask')
+    const askLoad = await holdAskLoad(app)
     await page.getByTestId('nav-chat').click()
     await expect(page.getByTestId('workspace-heading')).toHaveText('Ask')
     await expect(panel).toHaveCount(0)
+    await askLoad.waitForRequest()
+    await expect(page.getByTestId('chat-loading')).toBeVisible()
     await toggle.press('ArrowDown')
+    const search = panel.getByTestId('search-open')
+    await expect(search).toBeFocused()
+    await askLoad.release()
+    await expect(page.getByTestId('chat-page-input')).toBeVisible()
+    await expect(page.getByTestId('chat-loading')).toHaveCount(0)
+    await expect(search).toBeFocused()
     await page.getByTestId('sidebar-folder-open').click({ button: 'right' })
     await expect(page.getByTestId('sidebar-folder-rename')).toBeVisible()
     await expect.poll(async () => (await page.getByTestId('sidebar-folder-menu').boundingBox())!.width).toBeGreaterThanOrEqual(180)
@@ -99,5 +136,34 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     const popup = (await menu.boundingBox())!
     expect(popup.x).toBeGreaterThanOrEqual(0)
     expect(popup.y + popup.height).toBeLessThanOrEqual(box.y)
+  } finally { await app.close() }
+})
+
+test('Ask opened with the keyboard keeps focus in a reopened sidebar peek', async () => {
+  const app = await electron.launch({ args: [join(import.meta.dirname, '../out/main/index.js')], env: {
+    ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-peek-')),
+  } })
+  try {
+    const page = await app.firstWindow()
+    await expect(page.getByTestId('home')).toBeVisible()
+    await page.getByTestId('sidebar-collapse').click()
+    const panel = page.getByRole('complementary', { name: 'Main navigation' })
+    const toggle = page.getByTestId('sidebar-expand')
+    const search = panel.getByTestId('search-open')
+    await toggle.press('ArrowDown')
+    await expect(search).toBeFocused()
+
+    const askLoad = await holdAskLoad(app)
+    await page.keyboard.press('Meta+2')
+    await expect(page.getByTestId('workspace-heading')).toHaveText('Ask')
+    await expect(panel).toHaveCount(0)
+    await askLoad.waitForRequest()
+    await toggle.press('ArrowDown')
+    await expect(search).toBeFocused()
+
+    await askLoad.release()
+    await expect(page.getByTestId('chat-page-input')).toBeVisible()
+    await expect(page.getByTestId('chat-loading')).toHaveCount(0)
+    await expect(search).toBeFocused()
   } finally { await app.close() }
 })
