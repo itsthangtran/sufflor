@@ -297,6 +297,12 @@ export function AskConversation({ id, pendingDraftKey, initial, loadError = fals
     if (!chat || changing) return
     void window.yogurt.conversations.current(attachContext(chat.chips, chat.draftChips), true).then(onSelect).catch(() => setError(true))
   }
+  const focusComposerWhenReady = () => {
+    if (!chat) return
+    // Focusing the page composer would dismiss a sidebar peek that the user is still in.
+    if (!panel && !initial && document.activeElement?.closest('[data-peeking="true"] #workspace-sidebar')) return
+    input.current?.focus({ preventScroll: true })
+  }
   const startersHidden = !panel && (!!text || !!selector)
   const suggestions = unsent && !chat?.waitsForTranscript && (landing || panel) && (!panel || !text) && <div data-testid={panel ? 'chat-suggestions' : 'chat-starters'} aria-hidden={startersHidden || undefined} data-instant={!!selector || undefined} inert={startersHidden} className={`ask-starters${panel ? '' : ' ask-home-starters'}`}>
     {starters(chips, recording).map(q => <button type="button" key={q} title={q} data-testid={panel ? 'chat-suggestion' : 'chat-starter'} disabled={busy || startersHidden} onClick={() => send(q)}>{q}</button>)}
@@ -353,7 +359,7 @@ export function AskConversation({ id, pendingDraftKey, initial, loadError = fals
         <button className="workspace-button" data-testid="conversation-load-retry" onClick={() => retryRead.current()}>{t('Try again')}</button>
       </InlineError>}
       {error && <p data-testid={panel ? "chat-send-error" : "chat-page-error"} role="alert" className="chat-error">{t("Couldn't save your changes")}</p>}
-      <LoadingContent pending={!panel && loadingChat} onReady={() => { if (chat) input.current?.focus({ preventScroll: true }) }} testId={landing ? "chat-loading" : undefined}><form ref={composer} className="ask-box" data-busy={busy || undefined} data-testid={`${prefix}-box`} onSubmit={e => { e.preventDefault(); send(text) }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMention(undefined) }}>
+      <LoadingContent pending={!panel && loadingChat} onReady={focusComposerWhenReady} testId={landing ? "chat-loading" : undefined}><form ref={composer} className="ask-box" data-busy={busy || undefined} data-testid={`${prefix}-box`} onSubmit={e => { e.preventDefault(); send(text) }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMention(undefined) }}>
         <div className="ask-field">
         <Tooltip.Root disabled={!recordingWait}>
           <Tooltip.Trigger render={<div />} delay={180} closeOnClick={false}>
